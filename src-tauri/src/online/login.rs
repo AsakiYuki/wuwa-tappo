@@ -413,8 +413,7 @@ mod tests {
 
 	#[test]
 	fn the_login_flow_forgets_everything_when_cleared() {
-		let mut flow = Flow::default();
-		flow.pending = Some(("s".into(), Instant::now()));
+		let mut flow = Flow { pending: Some(("s".into(), Instant::now())), ..Default::default() };
 		flow.clear();
 		assert!(flow.pending.is_none() && flow.ready.is_none());
 	}

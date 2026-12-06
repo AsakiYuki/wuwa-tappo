@@ -282,7 +282,7 @@ impl Reader {
 						let mut data = std::mem::take(&mut self.devices[index].leftover);
 						data.extend_from_slice(&buffer[..size]);
 						let whole = data.len() - data.len() % EVENT_SIZE;
-						for event in data[..whole].chunks_exact(EVENT_SIZE) {
+						for event in data[..whole].as_chunks::<EVENT_SIZE>().0 {
 							let kind = u16::from_le_bytes([event[16], event[17]]);
 							let code = u16::from_le_bytes([event[18], event[19]]);
 							let value = i32::from_le_bytes([event[20], event[21], event[22], event[23]]);
