@@ -297,8 +297,9 @@ pub(crate) fn handle_url(app: &AppHandle, shared: &Shared, raw: &str) {
 	}
 	{
 		let mut flow = shared.online.flow.lock().unwrap();
-		match flow.pending.take() {
-			Some((state, started)) if state == callback.state && started.elapsed() <= PENDING_TTL => {}
+		// Only the matching callback consumes the pending login, so any page opening a forged link cannot cancel it.
+		match &flow.pending {
+			Some((state, started)) if *state == callback.state && started.elapsed() <= PENDING_TTL => flow.pending = None,
 			_ => {
 				drop(flow);
 				emit(app, &Event::Failed { message: "The login link is invalid or has expired; start the login again".into(), restart: false });
@@ -412,8 +413,7 @@ mod tests {
 
 	#[test]
 	fn the_login_flow_forgets_everything_when_cleared() {
-		let mut flow = Flow::default();
-		flow.pending = Some(("s".into(), Instant::now()));
+		let mut flow = Flow { pending: Some(("s".into(), Instant::now())), ..Default::default() };
 		flow.clear();
 		assert!(flow.pending.is_none() && flow.ready.is_none());
 	}

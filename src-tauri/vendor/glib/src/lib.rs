@@ -3,6 +3,8 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![allow(clippy::missing_safety_doc)]
 #![allow(renamed_and_removed_lints)]
+// Lints newer than this release (rustc 1.89+); style only. Silenced rather than edited so the copy stays diffable against upstream.
+#![allow(unknown_lints, mismatched_lifetime_syntaxes, unused_parens)]
 #![doc = include_str!("../README.md")]
 
 pub use bitflags;

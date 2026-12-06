@@ -70,7 +70,7 @@ impl ksni::Tray for PetTray {
 /// The app icon as ARGB32 in network byte order, as StatusNotifierItem expects.
 fn icon(app: &AppHandle) -> Vec<ksni::Icon> {
 	let Some(image) = app.default_window_icon() else { return Vec::new() };
-	let data = image.rgba().chunks_exact(4).flat_map(|pixel| [pixel[3], pixel[0], pixel[1], pixel[2]]).collect();
+	let data = image.rgba().as_chunks::<4>().0.iter().flat_map(|pixel| [pixel[3], pixel[0], pixel[1], pixel[2]]).collect();
 	vec![ksni::Icon { width: image.width() as i32, height: image.height() as i32, data }]
 }
 

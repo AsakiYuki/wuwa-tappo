@@ -9,3 +9,7 @@ without its tests and benches, and with one change:
 
 The version stays 0.18.5 because the GTK 3 crates require `^0.18`, so scanners that only compare
 versions may still report it.
+
+It also silences two style lints that newer compilers added after this release
+(`mismatched_lifetime_syntaxes`, `unused_parens` in `src/lib.rs`), so the build has no warnings without editing
+upstream code.

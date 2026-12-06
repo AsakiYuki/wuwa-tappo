@@ -138,7 +138,7 @@ fn tick(app: &AppHandle, shared: &Shared) {
 	};
 	let due = {
 		let clock = CLOCK.lock().unwrap();
-		clock.for_token.as_deref() != Some(token.as_str()) || clock.next_refresh.map_or(true, |at| Instant::now() >= at)
+		clock.for_token.as_deref() != Some(token.as_str()) || clock.next_refresh.is_none_or(|at| Instant::now() >= at)
 	};
 	let fetched = if due { Some(fetch(shared)) } else { None };
 	let pending = shared.online.pending(total_taps(shared));
