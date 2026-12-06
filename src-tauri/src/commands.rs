@@ -47,7 +47,8 @@ pub(crate) async fn command(
 	argument: Value,
 ) -> Result<Value, ()> {
 	let shared = shared.inner().clone();
-	if window.label() == PET_LABEL && !PET_COMMANDS.contains(&name.as_str()) {
+	// The room overlay draws other players' data and only needs `init` and its snapshot, never a command.
+	if window.label() == crate::online::ROOM_LABEL || (window.label() == PET_LABEL && !PET_COMMANDS.contains(&name.as_str())) {
 		return Ok(json!({ "ok": false, "error": "Command not allowed from this window" }));
 	}
 	if name == "chest-clock" {
@@ -87,8 +88,13 @@ pub(crate) async fn command(
 	} else {
 		argument
 	};
+	let pending = (name == "import-data").then(|| crate::online::pending_clicks(&shared));
 	let reply = shared.backend.lock().unwrap().command(&name, &argument);
-	Ok(finish_state_command(&app, &shared, &name, &reply))
+	let reply = finish_state_command(&app, &shared, &name, &reply);
+	if let Some(pending) = pending {
+		crate::online::keep_pending(&shared, pending);
+	}
+	Ok(reply)
 }
 
 /// Commands that only act on windows or the OS; `None` means `name` changes the collection instead.

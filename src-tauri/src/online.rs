@@ -182,6 +182,24 @@ impl Online {
 		}
 		total_taps - saved.baseline
 	}
+
+	/// After an import: only the taps the server had not seen stay pending, not the imported save's history.
+	fn rebase(&self, total_taps: u64, pending: u64) {
+		let mut saved = self.saved.lock().unwrap();
+		if saved.token.is_some() {
+			saved.baseline = total_taps.saturating_sub(pending);
+			self.persist(&saved);
+		}
+	}
+}
+
+/// The taps the server has not seen; taken before an import so `keep_pending` can carry them over.
+pub(crate) fn pending_clicks(shared: &Shared) -> u64 {
+	shared.online.pending(total_taps(shared))
+}
+
+pub(crate) fn keep_pending(shared: &Shared, pending: u64) {
+	shared.online.rebase(total_taps(shared), pending);
 }
 
 fn total_taps(shared: &Shared) -> u64 {
@@ -439,7 +457,7 @@ pub(crate) async fn online_request(
 
 pub(crate) use chest::{open as chest_open, snapshot as chest_clock, start as start_chests};
 pub(crate) use login::{handle_url as handle_login_url, SCHEME as LOGIN_SCHEME};
-pub(crate) use room::{shutdown as room_shutdown, apply_settings as apply_room_settings, emote as room_emote, follow_pet as follow_room_pet, tap as room_tap};
+pub(crate) use room::{ROOM_LABEL, shutdown as room_shutdown, apply_settings as apply_room_settings, emote as room_emote, follow_pet as follow_room_pet, tap as room_tap};
 
 /// The members of the room as last published; the overlay window asks for it when it opens, since the
 /// event that created it was sent before its page could listen.
@@ -670,6 +688,8 @@ mod tests {
 			use std::os::unix::fs::PermissionsExt;
 			assert_eq!(std::fs::metadata(directory.join("online.json")).unwrap().permissions().mode() & 0o077, 0);
 		}
+		reopened.rebase(10_000, 3);
+		assert_eq!(reopened.pending(10_000), 3, "an import with more taps does not inflate the pending clicks");
 		reopened.set_session(None, 103);
 		assert_eq!(Online::new(&directory).token(), None);
 		std::fs::remove_dir_all(directory).unwrap();
