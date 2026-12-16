@@ -1,20 +1,20 @@
 /*
- * Values the original app hard-coded in its chest page (components/panel/MainPanelExchangeTab.vue,
- * decompiled build 1.0.5). Neither the `place` numbers nor the click costs have been confirmed
- * against the server; if the server rejects an open, change them here and nowhere else.
+ * Real desktop chests in official Wuwa Tappo (1.0.5 / 1.0.6): left and right chests open with
+ * `POST api/frontend/chests/open { place: "left" | "right", click_num }` via src-tauri/src/online/chest.rs,
+ * costing 1,000 clicks with a 30-minute cooldown per side.
  */
-export interface ChestPlace {
-	place: number
+export interface OnlineChestSlot {
+	side: "left" | "right"
 	label: string
-	/** Clicks charged, sent as `click_num`. */
 	cost: number
 	image: string
 }
 
-export const CHEST_PLACES: readonly ChestPlace[] = [
-	{ place: 1, label: "Gold Chest", cost: 1000, image: "assets/ui/chest/base-gold.png" },
-	{ place: 2, label: "Purple Chest", cost: 500, image: "assets/ui/chest/base-purple.png" },
-	{ place: 3, label: "Blue Chest", cost: 200, image: "assets/ui/chest/base-blue.png" },
+export const CHEST_MIN_CLICKS = 1000
+
+export const ONLINE_CHESTS: readonly OnlineChestSlot[] = [
+	{ side: "left", label: "Left Chest", cost: CHEST_MIN_CLICKS, image: "assets/ui/chest/base-gold.png" },
+	{ side: "right", label: "Right Chest", cost: CHEST_MIN_CLICKS, image: "assets/ui/chest/base-gold.png" },
 ]
 
 /** The confirmation code can be asked for again after this long (the original login form's timer). */
@@ -36,7 +36,7 @@ export const SERVER_NAMES: Readonly<Record<string, string>> = {
 	"86d52186155b148b5c138ceb41be9650": "Asia",
 	"919752ae5ea09c1ced910dd668a63ffb": "HMT",
 	"10cd7254d57e58ae560b15d51e34b4c8": "SEA",
-	"e2cbdad7edbf0d6adf477fce250bf0ea": "HMT",
+	e2cbdad7edbf0d6adf477fce250bf0ea: "HMT",
 	"237ef57ab0a8b33f31f8b51ccab6eb52": "SEA",
 }
 

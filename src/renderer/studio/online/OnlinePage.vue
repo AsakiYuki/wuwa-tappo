@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue"
-import type { ChestResult } from "../../../domain/online"
 import { itemForAsset } from "../../../domain/online"
+import type { ChestReward, ChestSide } from "../../../domain/types"
+import { clockText } from "../../pet/composables/useChests"
 import { assetPath, itemName } from "../../shared/assets"
 import { items, state, updateSettings } from "../store"
 import { toast } from "../toast"
-import { AGREEMENT_URL, CHEST_PLACES, PRIVACY_URL, SERVER_NAMES, STATUS_POLL_MS, type ChestPlace } from "./config"
+import { AGREEMENT_URL, CHEST_MIN_CLICKS, ONLINE_CHESTS, PRIVACY_URL, SERVER_NAMES, STATUS_POLL_MS } from "./config"
 import * as session from "./session"
 
 const props = defineProps<{ visible: boolean }>()
@@ -15,7 +16,7 @@ const code = ref("")
 const agreed = ref(false)
 const redeemCode = ref("")
 const roomNumber = ref("")
-const lastChest = ref<ChestResult | null>(null)
+const lastChest = ref<ChestReward | null>(null)
 
 const enabled = computed(() => state.value?.settings.onlineMode === true)
 const {
@@ -25,6 +26,8 @@ const {
 	room,
 	balance,
 	pendingClicks,
+	chestClock,
+	chestClockAt,
 	loginStage,
 	loginRoles,
 	loginError,
@@ -91,9 +94,13 @@ async function attempt(action: () => unknown, success?: string): Promise<boolean
 	}
 }
 
-/* The wait for another code comes from the session (60 s, or 15 min after "too many requests"). */
+/* The wait for another code and live chest countdowns tick once a second. */
 const now = ref(Date.now())
-const cooldownTimer = setInterval(() => (now.value = Date.now()), 1000)
+const perfNow = ref(performance.now())
+const cooldownTimer = setInterval(() => {
+	now.value = Date.now()
+	perfNow.value = performance.now()
+}, 1000)
 const cooldown = computed(() => Math.max(0, Math.ceil((session.codeCooldownEnd.value - now.value) / 1000)))
 const cooldownLabel = computed(() =>
 	cooldown.value > 60
@@ -111,9 +118,29 @@ async function logIn() {
 	if (await attempt(() => session.login(uid.value, code.value), "Logged in")) code.value = ""
 }
 
-async function openChest(chest: ChestPlace) {
+const chestCards = computed(() => {
+	const clock = chestClock.value
+	const elapsed = Math.max(0, perfNow.value - chestClockAt.value)
+	return ONLINE_CHESTS.map(slot => {
+		const raw = clock?.loggedIn ? clock[slot.side] : null
+		const remaining = raw === null || raw === undefined ? null : Math.max(0, raw - elapsed)
+		const ready = remaining !== null && remaining <= 0 && balance.value >= slot.cost
+		const statusText =
+			remaining === null
+				? "Checking server clock…"
+				: remaining > 0
+					? `Cooldown ${clockText(remaining)}`
+					: balance.value < slot.cost
+						? `Needs ${CHEST_MIN_CLICKS.toLocaleString()} clicks`
+						: `Ready · ${slot.cost.toLocaleString()} clicks`
+		return { ...slot, ready, statusText }
+	})
+})
+
+async function openChest(side: ChestSide) {
 	try {
-		lastChest.value = await session.openChest(chest)
+		lastChest.value = await session.openChest(side)
+		toast(`Opened ${lastChest.value.name}`)
 	} catch (error) {
 		toast(error instanceof Error ? error.message : String(error))
 	}
@@ -123,17 +150,17 @@ async function redeem() {
 	if (await attempt(() => session.redeem(redeemCode.value), "Code redeemed")) redeemCode.value = ""
 }
 
-const rewardCards = computed(() =>
-	(lastChest.value?.rewards ?? []).map((reward, index) => {
-		const item = itemForAsset(items.value, reward.assetId)
-		return {
-			key: `${reward.assetId}-${index}`,
-			name: item ? itemName(item) : reward.name || `Item ${reward.assetId}`,
-			thumbnail: item ? assetPath(item.thumbnail) : "",
-			rarity: item?.rarity ?? "",
-		}
-	}),
-)
+const rewardCard = computed(() => {
+	const reward = lastChest.value
+	if (!reward) return null
+	const item = itemForAsset(items.value, reward.assetId)
+	return {
+		key: `${reward.assetId}-${reward.side}`,
+		name: item ? itemName(item) : reward.name || `Item ${reward.assetId}`,
+		thumbnail: item ? assetPath(item.thumbnail) : "",
+		rarity: item?.rarity ?? "",
+	}
+})
 
 /* While the page is open the app is asked how many clicks the server has not seen. */
 let poll: ReturnType<typeof setInterval> | undefined
@@ -322,33 +349,25 @@ onBeforeUnmount(() => {
 				<div class="section-title"><h3>Chests</h3></div>
 				<div class="online-chests">
 					<button
-						v-for="chest in CHEST_PLACES"
-						:key="chest.place"
+						v-for="chest in chestCards"
+						:key="chest.side"
 						class="online-chest"
-						:disabled="busy || balance < chest.cost"
-						@click="openChest(chest)"
+						:disabled="busy || !chest.ready"
+						@click="openChest(chest.side)"
 					>
 						<img :src="assetPath(chest.image)" :alt="chest.label" draggable="false" />
 						<span>{{ chest.label }}</span>
-						<small>{{ chest.cost.toLocaleString() }} clicks</small>
+						<small>{{ chest.statusText }}</small>
 					</button>
 				</div>
-				<div v-if="rewardCards.length" class="online-rewards">
-					<article
-						v-for="card in rewardCards"
-						:key="card.key"
-						class="online-reward"
-						:class="`online-reward--${card.rarity}`"
-					>
-						<img v-if="card.thumbnail" :src="card.thumbnail" draggable="false" />
-						<span>{{ card.name }}</span>
+				<div v-if="rewardCard" class="online-rewards">
+					<article :key="rewardCard.key" class="online-reward" :class="`online-reward--${rewardCard.rarity}`">
+						<img v-if="rewardCard.thumbnail" :src="rewardCard.thumbnail" draggable="false" />
+						<span>{{ rewardCard.name }}</span>
 					</article>
 				</div>
 				<p v-if="lastChest" class="online-note">
-					Rewards belong to your online account. They do not change the offline collection.
-					<template v-if="lastChest.remainingClicks !== null">
-						Server balance: {{ lastChest.remainingClicks.toLocaleString() }} clicks.
-					</template>
+					Rewards belong to your online account and have been synced to your online bag.
 				</p>
 
 				<div class="section-title"><h3>Redeem Code</h3></div>

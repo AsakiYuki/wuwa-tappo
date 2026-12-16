@@ -7,26 +7,17 @@ import {
 	isValidCode,
 	isValidUid,
 	parseBag,
-	parseChestResult,
 	parsePresetList,
 	parseRoom,
 	parseUser,
-	type ChestResult,
 	type OnlinePreset,
 	type OnlineRoom,
 	type OnlineUser,
 } from "../../../domain/online"
-import type { OnlineLoginRole, RoomSocketMember } from "../../../domain/types"
+import type { ChestClock, ChestReward, ChestSide, OnlineLoginRole, RoomSocketMember } from "../../../domain/types"
 import type { OnlineReply } from "../../shared/types"
 import { command, items, state } from "../store"
-import {
-	CHEST_PLACES,
-	CODE_COOLDOWN_SECONDS,
-	CODE_RATE_LIMIT_SECONDS,
-	LOGIN_ERROR_TEXT,
-	LOGIN_RESTART_DELAY_MS,
-	type ChestPlace,
-} from "./config"
+import { CODE_COOLDOWN_SECONDS, CODE_RATE_LIMIT_SECONDS, LOGIN_ERROR_TEXT, LOGIN_RESTART_DELAY_MS } from "./config"
 
 /*
  * The studio's online session. The login token never gets here: src-tauri/src/online.rs keeps it and
@@ -132,12 +123,30 @@ export async function refreshStatus(): Promise<boolean> {
 	}
 }
 
+/** Live server countdowns for the two desktop chests (updated via `chest-clock`). */
+export const chestClock = shallowRef<ChestClock | null>(null)
+export const chestClockAt = ref(performance.now())
+
+function adoptChestClock(next: ChestClock | null) {
+	chestClock.value = next
+	chestClockAt.value = performance.now()
+}
+
+window.petAPI.onChestClock(adoptChestClock)
+
+export async function refreshChestClock() {
+	const reply = await command<ChestClock>("chest-clock")
+	if (reply.ok && reply.result) adoptChestClock(reply.result)
+}
+
 async function fetchUser() {
 	const parsed = parseUser(await call("GET", "api/frontend/user/me"))
 	if (!parsed) throw unexpected("account")
 	user.value = parsed
 	spentClicks.value = 0
 	await syncBag()
+	await syncPresets()
+	await refreshChestClock()
 	await adoptRoom()
 }
 
@@ -157,6 +166,16 @@ async function syncBag() {
 		if (!result.ok) bagNotice.value = result.error || "Could not apply the bag"
 	} catch (error) {
 		bagNotice.value = error instanceof Error ? error.message : String(error)
+	}
+}
+
+/** Best-effort fetch of server-saved presets into the online profile. */
+async function syncPresets() {
+	try {
+		const list = parsePresetList(await call("GET", "api/frontend/presets"))
+		if (list) await command("online-presets", list)
+	} catch {
+		/* non-fatal: local online-profile presets stay intact */
 	}
 }
 
@@ -203,6 +222,9 @@ export function login(uid: string, code: string) {
 		if (parsed) {
 			user.value = parsed
 			spentClicks.value = 0
+			await syncBag()
+			await syncPresets()
+			await refreshChestClock()
 			await adoptRoom()
 		} else {
 			await fetchUser()
@@ -234,16 +256,13 @@ export function renewSession() {
 	})
 }
 
-export function openChest(chest: ChestPlace): Promise<ChestResult> {
-	if (!CHEST_PLACES.includes(chest)) throw new Error("Unknown chest")
-	if (balance.value < chest.cost) throw new Error("Not enough clicks for this chest")
+export function openChest(side: ChestSide): Promise<ChestReward> {
 	return exclusive(async () => {
-		const data = await call("POST", "api/frontend/chests/open", { place: chest.place, click_num: chest.cost })
-		// The server has charged by now, whatever the reply looks like.
-		spentClicks.value += chest.cost
-		const result = parseChestResult(data)
-		if (!result) throw unexpected("chest")
-		return result
+		const reply = await command<ChestReward>("chest", side)
+		if (!reply.ok || !reply.result) throw new Error(reply.error || "The chest could not be opened")
+		await refreshStatus()
+		await fetchUser()
+		return reply.result
 	})
 }
 
@@ -444,9 +463,55 @@ export function createPreset(character: number, accessory: number | null, emotes
 	return exclusive(() => call("POST", "api/frontend/presets", body))
 }
 
+/** Updates an existing preset on the server in place (`PUT api/frontend/presets`, added in 1.0.6). */
+export function updatePreset(presetId: number, character: number, accessory: number | null, emotes: number[]) {
+	if (!Number.isSafeInteger(presetId) || presetId < 0) throw new Error("Unknown preset")
+	const body = appearanceBody(character, accessory, emotes)
+	if (!body) throw new Error("Pick a character first")
+	return exclusive(() => call("PUT", "api/frontend/presets", { preset_id: presetId, ...body }))
+}
+
 export function deletePreset(presetId: number) {
 	if (!Number.isSafeInteger(presetId) || presetId < 0) throw new Error("Unknown preset")
 	return exclusive(() => call("DELETE", "api/frontend/presets", { preset_id: presetId }))
+}
+
+const isOnlineSession = () => loggedIn.value && state.value?.settings.onlineMode === true
+
+/** Best-effort server sync when toggling favorites from the Bag/Atlas in online mode. */
+export async function syncFavorite(assetId: number, favorite: boolean) {
+	if (!isOnlineSession() || !positiveIds([assetId])) return
+	await call("POST", favorite ? "api/frontend/assets/favorites" : "api/frontend/assets/favorites/cancel", {
+		asset_id: assetId,
+	}).catch(() => undefined)
+}
+
+/** Best-effort server sync when creating a preset in online mode. */
+export async function syncCreatePreset() {
+	const looks = currentLooks()
+	if (!isOnlineSession() || !looks) return
+	const body = appearanceBody(looks.character, looks.accessory, looks.emotes)
+	if (!body) return
+	await call("POST", "api/frontend/presets", body)
+		.then(() => syncPresets())
+		.catch(() => undefined)
+}
+
+/** Best-effort server sync when updating a preset in place (`PUT api/frontend/presets`) in online mode. */
+export async function syncUpdatePreset(presetId: string) {
+	const looks = currentLooks()
+	const id = /^[0-9]{1,15}$/.test(presetId) ? Number(presetId) : NaN
+	if (!isOnlineSession() || !looks || !Number.isSafeInteger(id) || id < 0) return
+	const body = appearanceBody(looks.character, looks.accessory, looks.emotes)
+	if (!body) return
+	await call("PUT", "api/frontend/presets", { preset_id: id, ...body }).catch(() => undefined)
+}
+
+/** Best-effort server sync when deleting a preset in online mode. */
+export async function syncDeletePreset(presetId: string) {
+	const id = /^[0-9]{1,15}$/.test(presetId) ? Number(presetId) : NaN
+	if (!isOnlineSession() || !Number.isSafeInteger(id) || id < 0) return
+	await call("DELETE", "api/frontend/presets", { preset_id: id }).catch(() => undefined)
 }
 
 /** Tells the server which outfit and emotes the account wears (what other room members see). */
