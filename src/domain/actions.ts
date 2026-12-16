@@ -154,11 +154,54 @@ function replaceEmote(state: CollectionState, items: CatalogItem[], id: string, 
 	else emotes.splice(current, 1)
 }
 
+export interface RandomOutfitResult {
+	changed: boolean
+	character: string
+	accessory: string
+}
+
+/**
+ * Randomly switches the equipped character and/or accessory to another owned item
+ * (official 1.0.6's 30-minute Random Desktop Pet Outfit).
+ */
+function randomizeOutfit(
+	state: CollectionState,
+	items: CatalogItem[],
+	random: Random = Math.random,
+): RandomOutfitResult {
+	let changed = false
+	if (state.settings.randomCharacter) {
+		const pool = items.filter(
+			item => item.type === "character" && state.owned[item.id] > 0 && item.id !== state.character,
+		)
+		if (pool.length) {
+			state.character = pickRandom(pool, random).id
+			changed = true
+		}
+	}
+	if (state.settings.randomAccessory) {
+		const currentCharacter = items.find(item => item.id === state.character)
+		const roleId = currentCharacter?.roleId
+		const ownedAccessories = items.filter(
+			item => item.type === "accessory" && state.owned[item.id] > 0 && item.id !== state.accessory,
+		)
+		const compatible = ownedAccessories.filter(
+			item => !item.roleId || item.roleId === 0 || (roleId !== undefined && item.roleId === roleId),
+		)
+		const pool = compatible.length ? compatible : ownedAccessories
+		if (pool.length) {
+			state.accessory = pickRandom(pool, random).id
+			changed = true
+		}
+	}
+	return { changed, character: state.character, accessory: state.accessory }
+}
+
 /* -------------------------------- counter -------------------------------- */
 
 /**
- * Counts one tap. The counter wraps to 0 after `counterLimit`; when it wraps and auto-emote is on,
- * a random equipped emote id is returned for the pet to show.
+ * Counts one tap. The counter wraps to 0 after `counterLimit`; when auto-emote is on, a random
+ * equipped emote id is returned on counter wrap or with `randomEmoteProbability` % chance per input.
  */
 function registerTap(state: CollectionState, items: CatalogItem[], random: Random = Math.random): string | null {
 	const today = localDateKey()
@@ -171,7 +214,11 @@ function registerTap(state: CollectionState, items: CatalogItem[], random: Rando
 
 	const limit = state.settings.counterLimit
 	state.count = limit !== null && state.count >= limit ? 0 : state.count + 1
-	if (!state.settings.autoEmote || state.count !== 0) return null
+	if (!state.settings.autoEmote) return null
+
+	const probability = state.settings.randomEmoteProbability
+	const triggeredByWrap = state.count === 0
+	if (!triggeredByWrap && !(probability > 0 && random() < probability / 100)) return null
 
 	const equipped = items.filter(
 		item => item.type === "emote" && state.owned[item.id] > 0 && state.emotes.includes(item.id),
@@ -179,4 +226,4 @@ function registerTap(state: CollectionState, items: CatalogItem[], random: Rando
 	return equipped.length ? pickRandom(equipped, random).id : null
 }
 
-export { draw, synthesize, equip, registerTap, replaceEmote }
+export { draw, synthesize, equip, registerTap, replaceEmote, randomizeOutfit }

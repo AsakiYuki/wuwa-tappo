@@ -3,6 +3,7 @@ import { computed } from "vue"
 import { assetPath, itemName } from "../../../shared/assets"
 import type { CatalogItem } from "../../../shared/types"
 import { RARITY_LABELS } from "../../lib/constants"
+import { syncFavorite } from "../../online/session"
 import { command, equipped, isAtlas, playEmote, selectItem, state } from "../../store"
 
 const props = defineProps<{ item: CatalogItem; left: number; top: number }>()
@@ -11,6 +12,12 @@ const owned = computed(() => state.value.owned[props.item.id] || 0)
 const name = computed(() => itemName(props.item))
 const kind = computed(() => (props.item.type === "character" ? "character_skin" : props.item.type))
 const favorite = computed(() => state.value.favorites.includes(props.item.id))
+
+async function toggleFavorite() {
+	const next = !favorite.value
+	const result = await command("favorite", props.item.id)
+	if (result.ok) void syncFavorite(props.item.assetId, next)
+}
 
 function onKeyDown(event: KeyboardEvent) {
 	if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return
@@ -55,7 +62,7 @@ function onContextMenu(event: MouseEvent) {
 			:class="{ 'atlas-collect--active': favorite }"
 			title="Favorite / Unfavorite"
 			:aria-label="`Favorite ${name}`"
-			@click.stop="command('favorite', item.id)"
+			@click.stop="toggleFavorite"
 		/>
 	</article>
 </template>

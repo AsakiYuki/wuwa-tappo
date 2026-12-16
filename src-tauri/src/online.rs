@@ -76,11 +76,12 @@ const ROUTES: &[Route] = &[
 	route("POST", "api/frontend/rooms/random-join", TokenEffect::None, true),
 	route("POST", "api/frontend/rooms/public", TokenEffect::None, true),
 	// Appearance, presets, favorites and synthesis: wrappers `updateUserAppearance`, `getPresetList`,
-	// `createPreset`, `deletePreset`, `favoriteAsset`, `unfavoriteAsset`, `synthesisAtlas`,
-	// `synthesisAtlasSame` in the original bundle (build 1.0.5). Reply shapes are unchecked.
+	// `createPreset`, `updatePreset` (added in 1.0.6), `deletePreset`, `favoriteAsset`,
+	// `unfavoriteAsset`, `synthesisAtlas`, `synthesisAtlasSame` in the original bundle.
 	route("PUT", "api/frontend/user/me/appearance", TokenEffect::None, true),
 	route("GET", "api/frontend/presets", TokenEffect::None, true),
 	route("POST", "api/frontend/presets", TokenEffect::None, true),
+	route("PUT", "api/frontend/presets", TokenEffect::None, true),
 	route("DELETE", "api/frontend/presets", TokenEffect::None, true),
 	route("POST", "api/frontend/assets/favorites", TokenEffect::None, true),
 	route("POST", "api/frontend/assets/favorites/cancel", TokenEffect::None, true),
@@ -455,6 +456,22 @@ pub(crate) async fn online_request(
 		.unwrap_or_else(|_| fail("The request failed")))
 }
 
+/// Saves a changed outfit to the online account and tells the room (used by the pet's 30-minute
+/// random outfit scheduler when the studio window is closed). Blocking.
+pub(crate) fn sync_appearance(shared: &Shared, character: i64, accessory: i64, emotes: Vec<i64>) {
+	if character <= 0 || !setting_bool(&settings(shared), "onlineMode", false) || shared.online.token().is_none() {
+		return;
+	}
+	let accessory = accessory.max(0);
+	let body = json!({
+		"character_asset_id": character,
+		"accessory_asset_id": accessory,
+		"emote_asset_ids": emotes.into_iter().filter(|id| *id > 0).take(16).collect::<Vec<_>>(),
+	});
+	let _ = request(shared, "PUT", "api/frontend/user/me/appearance", body);
+	room::looks(character, accessory);
+}
+
 pub(crate) use chest::{open as chest_open, snapshot as chest_clock, start as start_chests};
 pub(crate) use login::{handle_url as handle_login_url, SCHEME as LOGIN_SCHEME};
 pub(crate) use room::{ROOM_LABEL, shutdown as room_shutdown, apply_settings as apply_room_settings, emote as room_emote, follow_pet as follow_room_pet, tap as room_tap};
@@ -615,6 +632,7 @@ mod tests {
 		assert!(find_route("POST", "api/frontend/chests/open").is_some());
 		assert!(find_route("GET", "api/frontend/chests/open").is_none(), "wrong method");
 		assert!(find_route("PUT", "api/frontend/user/me/appearance").is_some());
+		assert!(find_route("PUT", "api/frontend/presets").is_some());
 		assert!(find_route("DELETE", "api/frontend/presets").is_some());
 		assert!(find_route("POST", "api/frontend/user/me/appearance").is_none(), "wrong method");
 		assert!(find_route("POST", "api/auth/login").is_none(), "the passport login is only reachable through login.rs");

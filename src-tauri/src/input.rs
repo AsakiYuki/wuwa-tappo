@@ -82,14 +82,14 @@ pub(crate) fn handle(app: &AppHandle, shared: &Shared, key: String, down: bool, 
 		// A tap is news for the room: the others see this pet's hand move.
 		crate::online::room_tap(shared);
 		if tap["count"] == json!(0) {
-			// The counter wrapped: save right away and play the automatic emote, if any.
+			// The counter wrapped: save right away.
 			save_now(app, shared);
-			if let Some(emote) = tap["emote"].as_str() {
-				let _ = app.emit_to(PET_LABEL, "emote", emote);
-				crate::online::room_emote(shared, emote);
-			}
 		} else {
 			save_later(app, shared);
+		}
+		if let Some(emote) = tap["emote"].as_str() {
+			let _ = app.emit_to(PET_LABEL, "emote", emote);
+			crate::online::room_emote(shared, emote);
 		}
 	}
 

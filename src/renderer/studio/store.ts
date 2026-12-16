@@ -46,6 +46,8 @@ export const inventoryType = ref<InventoryType>("all")
 export const inventoryFilters = ref<InventoryFilters>(emptyFilters())
 /** Emote slot being replaced from the inventory, or null. */
 export const replaceSlot = ref<number | null>(null)
+/** Currently selected preset tile in the Bag tab (official 1.0.6 active highlight + Update Preset). */
+export const selectedPresetId = ref<string | null>(null)
 /** The emote waiting for the user to choose which slot it replaces. */
 export const emotePickerItem = shallowRef<CatalogItem | null>(null)
 export const results = shallowRef<ResultsPayload | null>(null)
@@ -179,6 +181,8 @@ export async function draw(count: 1 | 10) {
 export function connectStudio() {
 	api.onState(next => {
 		state.value = next
+		if (selectedPresetId.value && !next.presets.some(preset => preset.id === selectedPresetId.value))
+			selectedPresetId.value = null
 		if (page.value === "online" && !next.settings.onlineMode) navigate("settings")
 		if (next.settings.onlineMode && OFFLINE_PAGES.includes(page.value)) navigate("online")
 	})

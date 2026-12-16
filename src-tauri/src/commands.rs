@@ -8,8 +8,8 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_dialog::DialogExt;
 
-/// The pet window may only open the studio, play emotes, report clicks and use its two chests.
-const PET_COMMANDS: [&str; 5] = ["tap", "emote", "open", "chest", "chest-clock"];
+/// The pet window may only open the studio, play emotes, report clicks, randomize its outfit and use its two chests.
+const PET_COMMANDS: [&str; 6] = ["tap", "emote", "open", "chest", "chest-clock", "random-outfit"];
 /// Saves are ~30 KB; anything far larger is not one, and is not read into memory.
 const MAX_IMPORT_BYTES: u64 = 8 * 1024 * 1024;
 
@@ -182,6 +182,23 @@ fn finish_state_command(app: &AppHandle, shared: &Shared, name: &str, reply: &Va
 			refresh_cache(shared);
 			pet::apply_settings(app, shared, None);
 			pet::place(app, shared, name == "reset-data");
+		}
+		"random-outfit" => {
+			let result = &reply["result"];
+			if result["changed"] == json!(true) {
+				let character = result["characterAssetId"].as_i64().unwrap_or(0);
+				let accessory = result["accessoryAssetId"].as_i64().unwrap_or(0);
+				let emotes = result["emoteAssetIds"]
+					.as_array()
+					.map(|list| list.iter().filter_map(|v| v.as_i64()).collect::<Vec<_>>())
+					.unwrap_or_default();
+				if character > 0 {
+					let shared = shared.clone();
+					tauri::async_runtime::spawn_blocking(move || {
+						crate::online::sync_appearance(&shared, character, accessory, emotes);
+					});
+				}
+			}
 		}
 		_ => {}
 	}

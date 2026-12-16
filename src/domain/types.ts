@@ -56,6 +56,12 @@ export interface Settings {
 	showChest: boolean
 	showKeyboard: boolean
 	autoEmote: boolean
+	/** Per-input chance (0–50 %) to play a random equipped emote (official 1.0.6). */
+	randomEmoteProbability: number
+	/** Randomly switch to another owned character every 30 minutes (official 1.0.6). */
+	randomCharacter: boolean
+	/** Randomly switch to another owned accessory every 30 minutes (official 1.0.6). */
+	randomAccessory: boolean
 	showPressedKeys: boolean
 	showMouseBubbles: boolean
 	counterLeft: boolean

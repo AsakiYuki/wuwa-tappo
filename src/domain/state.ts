@@ -4,6 +4,7 @@ import { DEFAULTS } from "./constants.js"
 export const MAX_PRESETS = 12
 export const MAX_PRESET_NAME = 24
 export const DEFAULT_PRESET_NAME = "My Outfit"
+export const MAX_RANDOM_EMOTE_PROBABILITY = 50
 const MAX_PRESET_ID = 32
 const MAX_HISTORY = 100
 const MAX_EMOTES = 5
@@ -46,6 +47,8 @@ const BOOLEAN_SETTINGS = [
 	"showChest",
 	"showKeyboard",
 	"autoEmote",
+	"randomCharacter",
+	"randomAccessory",
 	"showPressedKeys",
 	"showMouseBubbles",
 	"counterLeft",
@@ -214,6 +217,9 @@ export function settings(input: Partial<Settings>): Settings {
 	result.bubbleLifetime = Number.isFinite(input.bubbleLifetime)
 		? clamp(input.bubbleLifetime, 0.5, 3)
 		: DEFAULTS.bubbleLifetime
+	result.randomEmoteProbability = Number.isFinite(input.randomEmoteProbability)
+		? Math.round(clamp(Number(input.randomEmoteProbability), 0, MAX_RANDOM_EMOTE_PROBABILITY))
+		: DEFAULTS.randomEmoteProbability
 	result.bubbleColor =
 		typeof input.bubbleColor === "string" && /^#[\da-f]{6}$/i.test(input.bubbleColor)
 			? input.bubbleColor.toLowerCase()

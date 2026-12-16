@@ -12,6 +12,7 @@ import { useCounter } from "./composables/useCounter"
 import { useHandAction } from "./composables/useHandAction"
 import { usePetDrag } from "./composables/usePetDrag"
 import { useHoverArea } from "./composables/useHoverArea"
+import { useRandomOutfit } from "./composables/useRandomOutfit"
 import { keyLabel } from "./lib/keys"
 
 const BLINK_INTERVAL_MS = 4200
@@ -53,6 +54,7 @@ const drag = usePetDrag(state, pressedAt => {
 	if (!handledByInputHook) hand.tap("left")
 	void api.command("tap")
 })
+useRandomOutfit(api, settings)
 
 const character = computed(() => (state.value ? itemMap.value.get(state.value.character) : undefined))
 const accessory = computed(() => (state.value ? itemMap.value.get(state.value.accessory) : undefined))

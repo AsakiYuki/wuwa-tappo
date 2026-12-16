@@ -22,6 +22,7 @@ Run it again after adding characters (it rewrites every body4.png):
 import json
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -88,7 +89,12 @@ def both_hands_down(body1: np.ndarray, body2: np.ndarray, body3: np.ndarray) -> 
 def main() -> None:
     pngquant = shutil.which("pngquant")
     catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
-    characters = [item for item in catalog["items"] if item["type"] == "character"]
+    requested = set(sys.argv[1:])
+    characters = [
+        item
+        for item in catalog["items"]
+        if item["type"] == "character" and (not requested or item["id"] in requested)
+    ]
     for index, item in enumerate(characters, 1):
         layers = item["layers"]
         body1, body2, body3 = (load(ROOT / layers[name]) for name in ("body1", "body2", "body3"))

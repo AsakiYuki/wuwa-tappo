@@ -34,11 +34,16 @@ if (!strict && fs.existsSync(outFile) && fs.statSync(outFile).mtimeMs >= fs.stat
 fs.mkdirSync(outDir, { recursive: true })
 
 // -static: the watcher is shipped alone, so it must not need a compiler runtime DLL.
-const gccFlags = ["-O2", "-s", "-static", srcFile, "-o", outFile]
+// -luser32: needed for Raw Input DualSense / DualSense Edge HID support.
+const gccFlags = ["-O2", "-s", "-static", srcFile, "-o", outFile, "-luser32"]
 const candidates = []
 if (process.env.WUWA_WIN_CC) candidates.push([process.env.WUWA_WIN_CC, gccFlags])
 if (process.platform === "win32") {
-	candidates.push(["gcc", gccFlags], ["clang", gccFlags], ["cl", ["/nologo", "/O2", srcFile, `/Fe:${outFile}`]])
+	candidates.push(
+		["gcc", gccFlags],
+		["clang", gccFlags],
+		["cl", ["/nologo", "/O2", srcFile, "user32.lib", `/Fe:${outFile}`]],
+	)
 } else {
 	candidates.push(["x86_64-w64-mingw32-gcc", gccFlags], ["clang", ["--target=x86_64-w64-mingw32", ...gccFlags]])
 }

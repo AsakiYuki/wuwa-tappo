@@ -12,7 +12,7 @@
 //! each chest has left when it knows (login, every few minutes, after an open).
 
 use super::{request, total_taps, CLIENT_ID_PATH};
-use crate::{setting_bool, settings, Shared, PET_LABEL};
+use crate::{setting_bool, settings, Shared};
 use serde_json::{json, Value};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -79,7 +79,7 @@ fn state_of(clock: &Clock, logged_in: bool) -> Value {
 }
 
 fn emit(app: &AppHandle, state: &Value) {
-	let _ = app.emit_to(PET_LABEL, "chest-clock", state);
+	let _ = app.emit("chest-clock", state);
 }
 
 /// What the pet page asks for when it opens.

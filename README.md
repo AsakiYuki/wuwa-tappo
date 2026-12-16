@@ -51,7 +51,7 @@ chests to open, outfits to collect.
 | ⚗️ **Synthesis** | Trade 5 duplicates for a new item, or 10 for one of the next rarity |
 | 😆 **Emotes** | Pick from the emote menu, or press `Ctrl`+`Alt`+`1`…`5` (`Control`+`Option` on macOS) |
 | 👻 **Mouse passthrough** | Click straight through the pet; it fades when the cursor is over it |
-| 🎮 **Controllers** | XInput on Windows, IOKit on macOS, evdev on Linux |
+| 🎮 **Controllers** | XInput & DualSense HID on Windows, IOKit on macOS, evdev on Linux |
 | 🖥️ **Multi-monitor** | Cycle the pet between screens |
 | 🌐 **Online mode** | Optional: log in with your UID to spend clicks on server chests and redeem codes (off by default) |
 
@@ -146,9 +146,7 @@ imported save cannot switch it on.
   been checked against live traffic. To check them, start the app with `WUWA_TAPPO_ONLINE_SAMPLES=1`:
   each server reply is then saved to `online-samples/` in the save folder (login replies are
   skipped). Samples contain account data, so look before sharing one.
-- Not merged yet, because the decompiled client does not show the reply formats: syncing the server's
-  bag, appearance, presets, favorites and synthesis into the studio (their routes and parsers exist, the
-  pages do not use them yet), and the realtime room socket ([docs/room-protocol.md](docs/room-protocol.md)).
+- Online mode syncs the account's bag, desktop chests (`left`/`right`), appearance, presets (including in-place updates), favorites, and the realtime room socket ([docs/room-protocol.md](docs/room-protocol.md)). Server synthesis stays offline-only until its live reply format is confirmed.
 
 ## 🛠️ Development
 
