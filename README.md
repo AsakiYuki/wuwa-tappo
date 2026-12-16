@@ -4,9 +4,9 @@
 
 # 🐾 Wuwa Tappo
 
-**A desktop companion that taps along with every key you press.**
+**A native, cross-platform rebuild of the Wuthering Waves desktop pet, with Linux as a first-class target.**
 
-Inspired by the Wuthering Waves desktop pet: a floating pet, a keyboard that lights up as you type,
+A floating pet that taps along with every key you press, a keyboard that lights up as you type,
 chests to open, outfits to collect.
 
 [![Release](https://img.shields.io/github/v/release/AsakiYuki/wuwa-tappo?style=for-the-badge&color=ffd26f&logo=github)](https://github.com/AsakiYuki/wuwa-tappo/releases/latest)
@@ -26,6 +26,38 @@ chests to open, outfits to collect.
 </div>
 
 ---
+
+## 🔬 What this is
+
+The official Wuwa Tappo ships for Windows and macOS, with no Linux build; Linux players have had to run
+the Windows client through Wine or Proton. The client this project was reverse engineered from is the
+Windows build `WuwaTappo-global_1.0.5_x64-setup.exe`. This project is a reimplementation in Rust (Tauri 2) and TypeScript, built **after reverse engineering that
+client with REA**: its behaviour, item catalog and server routes were recovered from the shipped binary
+and frontend. Characters, accessories and emotes are Kuro Games' assets (`npm run assets:sync`).
+
+**For Linux users this means the pet runs natively.** There is no Wine or Proton layer, and no
+compatibility prefix to set up. It is a normal Linux program with the same feature set as the Windows
+build, wired into the desktop the way a Linux app should be:
+
+- 🐧 **Native input.** X11 works as is. On Wayland the pet reads `/dev/input` through evdev, which is
+  also how Linux controllers are read.
+- 🪟 **Native windowing.** wlr-layer-shell on KDE Plasma, Hyprland and Sway; a KWin script for hover-fade
+  with passthrough on Plasma 5/6; a StatusNotifierItem tray.
+- ❄️ **Nix.** A flake, a NixOS module and an overlay, plus `.AppImage`, `.deb` and `.rpm` packages.
+
+**Added on top of the original:**
+
+- 🎁 **Offline chests.** Unlimited draws with pity tracking and history, no account and no network
+  needed. The original's chests are server-side.
+- 🐧 **A Linux build**, which the original does not ship.
+- 📦 **A smaller download on Windows.** The 1.3.1 installer is about 96 MiB; the official 1.0.6 installer is
+  about 193 MiB (202,111,712 bytes).
+- 🔒 **Offline by default.** Online mode is opt-in and removes all network access when turned off.
+
+> [!NOTE]
+> The server routes, host and chest prices were read from the decompiled client and have **not** been
+> checked against live traffic (see [Online mode](#-online-mode)). The room protocol is documented in
+> [docs/room-protocol.md](docs/room-protocol.md), also from static reading only.
 
 ## 📸 Preview
 
@@ -146,7 +178,7 @@ imported save cannot switch it on.
   been checked against live traffic. To check them, start the app with `WUWA_TAPPO_ONLINE_SAMPLES=1`:
   each server reply is then saved to `online-samples/` in the save folder (login replies are
   skipped). Samples contain account data, so look before sharing one.
-- Online mode syncs the account's bag, desktop chests (`left`/`right`), appearance, presets (including in-place updates), favorites, and the realtime room socket ([docs/room-protocol.md](docs/room-protocol.md)). Server synthesis stays offline-only until its live reply format is confirmed.
+- Online mode syncs the account's bag, desktop chests (`left`/`right`), appearance, presets (including in-place updates), favorites, server synthesis (5 duplicates for the same rarity, 10 for the next one) and the realtime room socket ([docs/room-protocol.md](docs/room-protocol.md)). While online mode is on, local synthesis and chest draws are disabled and the server does them instead. The synthesis reply format has not been checked against live traffic.
 
 ## 🛠️ Development
 
@@ -187,7 +219,7 @@ npm start          # or: bun start
 Bump `version` in `package.json`, then push a matching tag:
 
 ```bash
-git tag v1.0.9 && git push origin v1.0.9
+git tag v<version> && git push origin v<version>
 ```
 
 The **Release** workflow builds Windows, Linux and macOS (arm64 + x64) and puts every package on one
