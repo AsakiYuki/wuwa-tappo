@@ -76,7 +76,7 @@ async function redeem() {
 			:disabled="busy || !chest.ready"
 			@click="openChest(chest.side)"
 		>
-			<img :src="assetPath(chest.image)" :alt="chest.label" draggable="false" />
+			<span class="reward-btn online-chest__icon" aria-hidden="true" />
 			<span>{{ chest.label }}</span>
 			<small>{{ chest.statusText }}</small>
 		</button>
@@ -128,10 +128,12 @@ async function redeem() {
 	opacity: 0.45;
 	cursor: not-allowed;
 }
-.online-chest img {
-	width: 64px;
-	height: 64px;
-	object-fit: contain;
+.online-chest__icon {
+	margin: 6px 0 4px;
+	pointer-events: none;
+}
+.online-chest:hover:not(:disabled) .online-chest__icon:after {
+	transform: rotate(-14deg);
 }
 .online-rewards {
 	display: flex;

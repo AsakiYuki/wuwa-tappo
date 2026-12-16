@@ -8,6 +8,7 @@ import type { ChestClock, ChestReward, ChestSide, CommandResult, PetAPI } from "
  */
 
 const TICK_MS = 1000
+const REWARD_DURATION_MS = 2800
 export const CHEST_SIDES: readonly ChestSide[] = ["left", "right"]
 
 export interface ChestBubble {
@@ -17,6 +18,14 @@ export interface ChestBubble {
 	text: string
 }
 
+export interface ChestPopup {
+	key: number
+	assetId?: number
+	name: string
+	rarity?: string
+	error?: boolean
+}
+
 /** Seconds as the original shows them: `01:12`. */
 export function clockText(totalMs: number): string {
 	const seconds = Math.max(0, Math.ceil(totalMs / 1000))
@@ -24,21 +33,28 @@ export function clockText(totalMs: number): string {
 	return `${pad(Math.floor(seconds / 60))}:${pad(seconds % 60)}`
 }
 
-export function useChests(
-	api: PetAPI,
-	showCountdown: Ref<boolean>,
-	report: (message: string) => void,
-) {
+export function useChests(api: PetAPI, showCountdown: Ref<boolean>) {
 	const clock = ref<ChestClock | null>(null)
 	const receivedAt = ref(performance.now())
 	const now = ref(performance.now())
 	const busy = ref(false)
+	const openingSide = ref<ChestSide | null>(null)
+	const popup = ref<ChestPopup | null>(null)
 	let timer: number | undefined
+	let popupTimer: number | undefined
 
 	function adopt(next: ChestClock | null) {
 		clock.value = next
 		receivedAt.value = performance.now()
 		now.value = receivedAt.value
+	}
+
+	function showPopup(next: Omit<ChestPopup, "key">) {
+		window.clearTimeout(popupTimer)
+		popup.value = { ...next, key: Date.now() }
+		popupTimer = window.setTimeout(() => {
+			popup.value = null
+		}, REWARD_DURATION_MS)
 	}
 
 	const bubbles = computed<ChestBubble[]>(() => {
@@ -60,12 +76,21 @@ export function useChests(
 	async function open(side: ChestSide) {
 		if (busy.value) return
 		busy.value = true
+		openingSide.value = side
 		try {
 			const reply: CommandResult<ChestReward> = await api.command("chest", side)
-			if (reply.ok && reply.result) report(`+ ${reply.result.name}`)
-			else report(reply.error ?? "The chest could not be opened")
+			if (reply.ok && reply.result) {
+				showPopup({
+					assetId: reply.result.assetId,
+					name: reply.result.name,
+					rarity: typeof reply.result.rarity === "string" ? reply.result.rarity : undefined,
+				})
+			} else {
+				showPopup({ name: reply.error ?? "The chest could not be opened", error: true })
+			}
 		} finally {
 			busy.value = false
+			openingSide.value = null
 		}
 	}
 
@@ -76,7 +101,10 @@ export function useChests(
 		})
 		timer = window.setInterval(() => (now.value = performance.now()), TICK_MS)
 	})
-	onBeforeUnmount(() => window.clearInterval(timer))
+	onBeforeUnmount(() => {
+		window.clearInterval(timer)
+		window.clearTimeout(popupTimer)
+	})
 
-	return { bubbles, open, busy }
+	return { bubbles, open, busy, openingSide, popup }
 }

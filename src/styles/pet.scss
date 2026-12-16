@@ -32,6 +32,7 @@ button {
 	height: 350px;
 	transform-origin: top left;
 	color: $color-text;
+	touch-action: none;
 
 	&.hover-fade #petContent {
 		transition: opacity 180ms ease;
@@ -362,9 +363,6 @@ button {
 	width: 80px;
 	height: 80px;
 	object-fit: contain;
-	border-radius: 50%;
-	background: color-mix(in srgb, var(--bubble-color, #ffd26f) 20%, transparent);
-	backdrop-filter: blur(1px);
 }
 
 .local-key-bubble {
@@ -408,8 +406,8 @@ button {
 
 .chest-bubbles {
 	position: absolute;
-	right: 4px;
-	top: 34%;
+	right: 6px;
+	top: 32%;
 	z-index: 13;
 	display: flex;
 	flex-direction: column;
@@ -418,45 +416,111 @@ button {
 	pointer-events: none;
 }
 
-.chest-bubble {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	min-width: 52px;
-	height: 28px;
-	padding: 0 10px;
-	border-radius: 999px;
-	border: 2px solid #532d12;
-	background: linear-gradient(180deg, #fff4d6, #ffd26f);
-	color: #532d12;
-	font-size: 13px;
-	font-weight: 900;
-	letter-spacing: 0.06em;
-	font-variant-numeric: tabular-nums;
-	box-shadow:
-		0 6px 16px #532d1252,
-		inset 0 1px 0 rgba(255, 255, 255, 0.9);
-	filter: drop-shadow(0 4px 8px #0005);
+#petRoot.hide-keyboard .chest-bubbles {
+	// `#petRoot.hide-keyboard` is offset `left: 20px` inside the 225px window, so pull chest bubbles
+	// left to stay fully inside the window bounds without clipping.
+	right: 26px;
 }
 
-.chest-bubble.ready {
-	height: 34px;
-	padding: 0 8px;
-	cursor: pointer;
+.chest-bubble-btn {
 	pointer-events: auto;
+	background-color: transparent;
 	animation: chest-ready 1.4s ease-in-out infinite;
 
-	img {
-		display: block;
-		width: 28px;
-		height: 24px;
-		object-fit: contain;
+	&:hover:not(:disabled):after {
+		transform: rotate(-14deg);
 	}
 
 	&:disabled {
-		cursor: progress;
-		opacity: 0.6;
 		animation: none;
+	}
+}
+
+.chest-bubble.countdown {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 56px;
+	height: 28px;
+	padding: 0 10px;
+	border-radius: 999px;
+	border: 2px solid #e7b77c;
+	background: #fdf9ed;
+	color: #8e5e43;
+	font-size: 13px;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	font-variant-numeric: tabular-nums;
+	box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+}
+
+.pet-chest-popup {
+	position: absolute;
+	left: 50%;
+	top: 8px;
+	z-index: 16;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 4px;
+	max-width: 170px;
+	padding: 8px 12px;
+	border-radius: 16px;
+	border: 2px solid #e7b77c;
+	background: #fdf9ed;
+	color: #8e5e43;
+	box-shadow: 0 6px 18px rgba(83, 45, 18, 0.28);
+	pointer-events: none;
+	animation: pet-chest-popup 2.8s cubic-bezier(0.18, 0.9, 0.22, 1.08) forwards;
+
+	&.rarity-epic {
+		border-color: #f3b53f;
+		box-shadow: 0 0 18px rgba(243, 181, 63, 0.65);
+	}
+	&.rarity-rare {
+		border-color: #a973e8;
+		box-shadow: 0 0 14px rgba(169, 115, 232, 0.5);
+	}
+	&.is-error {
+		border-color: #d9826c;
+		font-size: 12px;
+	}
+}
+
+.pet-chest-popup__img {
+	width: 64px;
+	height: 64px;
+	object-fit: contain;
+}
+
+.pet-chest-popup__label {
+	font-size: 13px;
+	font-weight: 700;
+	line-height: 1.25;
+	text-align: center;
+	word-break: break-word;
+}
+
+@keyframes pet-chest-popup {
+	0% {
+		opacity: 0;
+		transform: translate(-50%, 16px) scale(0.55);
+	}
+	14% {
+		opacity: 1;
+		transform: translate(-50%, -6px) scale(1.04);
+	}
+	22% {
+		opacity: 1;
+		transform: translate(-50%, 0) scale(1);
+	}
+	84% {
+		opacity: 1;
+		transform: translate(-50%, 0) scale(1);
+	}
+	100% {
+		opacity: 0;
+		transform: translate(-50%, -18px) scale(0.95);
 	}
 }
 

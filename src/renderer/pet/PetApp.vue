@@ -47,7 +47,6 @@ const chests = useChests(
 	api,
 	// Like the original: the countdowns always show with "Always Show Chest", else while the pet is hovered.
 	computed(() => (settings.value?.showChest ?? true) || cursorHovered.value || menuOpen.value),
-	message => pushKey(message),
 )
 const drag = usePetDrag(state, pressedAt => {
 	const handledByInputHook = settings.value.inputEnabled && lastMouseInputAt >= pressedAt - HOOK_CLICK_WINDOW_MS
@@ -140,8 +139,13 @@ function toggleMenuPin() {
 	menuOpen.value = menuPinned.value
 }
 
+function preventContextMenu(event: Event) {
+	event.preventDefault()
+}
+
 let blinkTimer: number | undefined
 onMounted(() => {
+	window.addEventListener("contextmenu", preventContextMenu, true)
 	api.onState(next => (state.value = next))
 	api.onInput(handleInput)
 	api.onCursor(handleCursor)
@@ -163,22 +167,21 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+	window.removeEventListener("contextmenu", preventContextMenu, true)
 	window.clearInterval(blinkTimer)
 	window.clearTimeout(menuTimer)
 })
 </script>
 
 <template>
-	<main v-if="!state" id="petRoot" />
+	<main v-if="!state" id="petRoot" @contextmenu.prevent />
 	<main
 		v-else
 		id="petRoot"
 		:class="rootClass"
 		:style="{ transform: `scale(${settings.scale})`, opacity: settings.opacity }"
-		@pointerdown="drag.onPointerDown"
-		@pointermove="drag.onPointerMove"
-		@pointerup="drag.onPointerUp"
-		@pointercancel="drag.onPointerUp"
+		@mousedown="drag.onMouseDown"
+		@contextmenu.prevent
 	>
 		<div
 			id="petContent"
@@ -203,7 +206,14 @@ onBeforeUnmount(() => {
 					@done="removeBubble"
 				/>
 			</div>
-			<ChestBubbles :bubbles="chests.bubbles.value" :busy="chests.busy.value" @open="chests.open" />
+			<ChestBubbles
+				:bubbles="chests.bubbles.value"
+				:busy="chests.busy.value"
+				:opening-side="chests.openingSide.value"
+				:popup="chests.popup.value"
+				:items="items"
+				@open="chests.open"
+			/>
 			<div id="petName" hidden>{{ character?.name ?? "" }}</div>
 			<EmoteMenu
 				:emote-ids="state.emotes"
