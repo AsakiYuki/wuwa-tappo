@@ -18,16 +18,20 @@ mod protocol;
 mod roster;
 mod socket;
 
-pub(crate) use overlay::{follow_pet, ROOM_LABEL};
+pub(crate) use overlay::{
+	feed_cursor as feed_overlay_cursor, follow_pet, hit_test as overlay_hit_test, is_visible as overlay_visible,
+	move_member as overlay_move_member, save_positions as overlay_save_positions,
+	stop_cursor_feed as stop_overlay_cursor_feed, ROOM_LABEL,
+};
 
 use crate::app::{setting_bool, settings, Shared, CATALOG_JSON};
-use overlay::sync_window;
+use overlay::{positions_json, resolve_positions, sync_window};
 use protocol::{encode_event, looks_payload};
 use roster::{Member, Roster, MAX_MEMBERS};
 use serde_json::{json, Value};
 use socket::{Command, Status};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -39,9 +43,13 @@ const TAP_SPACING: Duration = Duration::from_millis(40);
 struct Handle {
 	generation: u64,
 	commands: Option<Sender<Command>>,
+	active: Option<(String, i64)>,
+	status: Option<Status>,
 }
 
-static ROOM: Mutex<Handle> = Mutex::new(Handle { generation: 0, commands: None });
+static ROOM: Mutex<Handle> = Mutex::new(Handle { generation: 0, commands: None, active: None, status: None });
+/// Prevents overlapping startup/settings auto-connect probes.
+static AUTO_CONNECTING: AtomicBool = AtomicBool::new(false);
 /// Room connections still running; the app waits for them to say goodbye when it quits.
 static RUNNING: AtomicUsize = AtomicUsize::new(0);
 /// The members last reported, this user's id and the room's public flag, to publish them again when a
@@ -68,14 +76,24 @@ fn send_command(command: Command) {
 }
 
 fn emit_status(app: &AppHandle, status: &Status) {
+	ROOM.lock().unwrap().status = Some(status.clone());
 	let _ = app.emit("room-status", status);
+}
+
+fn clear_active(generation: u64) {
+	let mut handle = ROOM.lock().unwrap();
+	if handle.generation == generation {
+		handle.commands = None;
+		handle.active = None;
+	}
 }
 
 fn publish(app: &AppHandle, shared: &Shared, members: &[Member], self_id: i64, public: Option<bool>) {
 	let hidden = HIDDEN.lock().unwrap().clone();
 	let marked: Vec<Member> = members.iter().cloned().map(|member| Member { hidden: hidden.contains(&member.id), ..member }).collect();
 	*LAST.lock().unwrap() = (marked.clone(), self_id, public);
-	let _ = app.emit("room-members", json!({ "members": marked, "selfId": self_id, "isPublic": public }));
+	let positions = resolve_positions(app, shared, &marked, self_id);
+	let _ = app.emit("room-members", json!({ "members": marked, "selfId": self_id, "isPublic": public, "positions": positions }));
 	sync_window(app, shared, &marked, self_id);
 }
 
@@ -107,6 +125,19 @@ pub(super) fn connect(app: &AppHandle, shared: &Shared, room_no: &str, self_id: 
 	if self_id < 0 {
 		return Err("The account id is not valid".into());
 	}
+	{
+		let handle = ROOM.lock().unwrap();
+		if handle.commands.is_some() && handle.active.as_ref().is_some_and(|(r, id)| r == room_no && *id == self_id) {
+			let status = handle.status.clone();
+			drop(handle);
+			if let Some(status) = status {
+				let _ = app.emit("room-status", &status);
+			}
+			let (members, last_self, public) = LAST.lock().unwrap().clone();
+			publish(app, shared, &members, last_self, public);
+			return Ok(());
+		}
+	}
 	let (sender, receiver) = channel();
 	let generation = {
 		let mut handle = ROOM.lock().unwrap();
@@ -115,15 +146,62 @@ pub(super) fn connect(app: &AppHandle, shared: &Shared, room_no: &str, self_id: 
 		}
 		handle.generation += 1;
 		handle.commands = Some(sender);
+		handle.active = Some((room_no.to_string(), self_id));
+		handle.status = Some(Status::Connecting);
 		handle.generation
 	};
 	let (app, shared, room_no) = (app.clone(), shared.clone(), room_no.to_string());
 	RUNNING.fetch_add(1, Ordering::SeqCst);
 	std::thread::spawn(move || {
 		socket::run_loop(app, shared, generation, room_no, self_id, receiver);
+		clear_active(generation);
 		RUNNING.fetch_sub(1, Ordering::SeqCst);
 	});
 	Ok(())
+}
+
+/// Restores the account's active room in the background on app launch or when online mode is enabled,
+/// without waiting for the user to open Studio or click the Multiplayer tab.
+pub(crate) fn auto_connect(app: &AppHandle, shared: &Shared) {
+	if !online_enabled(shared) || shared.online.token().is_none() {
+		return;
+	}
+	if ROOM.lock().unwrap().commands.is_some() {
+		return;
+	}
+	if AUTO_CONNECTING.swap(true, Ordering::SeqCst) {
+		return;
+	}
+	let (app, shared) = (app.clone(), shared.clone());
+	std::thread::spawn(move || {
+		let reply = crate::online::http::request(&shared, "GET", "api/frontend/user/me", Value::Null);
+		AUTO_CONNECTING.store(false, Ordering::SeqCst);
+		if reply["ok"] != json!(true) {
+			return;
+		}
+		let data = &reply["data"];
+		let room_no = match &data["room_no"] {
+			Value::String(text) => text.trim().to_string(),
+			Value::Number(number) => number.to_string(),
+			_ => String::new(),
+		};
+		if room_no.is_empty() || room_no.len() > 32 || !room_no.chars().all(|ch| ch.is_ascii_alphanumeric()) {
+			return;
+		}
+		let self_id = protocol::id_of(&data["id"]);
+		let (character, accessory) = {
+			let state = shared.backend.lock().unwrap().state();
+			let character = state["character"].as_str().and_then(asset_of).unwrap_or(0);
+			let accessory = state["accessory"].as_str().and_then(asset_of).unwrap_or(0);
+			(character, accessory)
+		};
+		if character > 0 {
+			looks(character, accessory);
+		}
+		if let Err(error) = connect(&app, &shared, &room_no, self_id) {
+			eprintln!("room: auto-connect failed: {error}");
+		}
+	});
 }
 
 /// Leaves the room on the socket (`rl`) and closes it.
@@ -143,15 +221,21 @@ pub(crate) fn disconnect(app: &AppHandle, shared: &Shared) {
 		if let Some(old) = handle.commands.take() {
 			let _ = old.send(Command::Close);
 		}
+		handle.active = None;
 		handle.generation += 1;
 	}
+	emit_status(app, &Status::Ended { reason: "disconnected", message: String::new() });
 	emit_roster(app, shared, &Roster::default(), 0);
 }
 
 /// The app is quitting: closes the room connection properly (so the others see this user go offline) and waits a moment for it.
 pub(crate) fn shutdown() {
-	if let Some(old) = ROOM.lock().unwrap().commands.take() {
-		let _ = old.send(Command::Close);
+	{
+		let mut handle = ROOM.lock().unwrap();
+		if let Some(old) = handle.commands.take() {
+			let _ = old.send(Command::Close);
+		}
+		handle.active = None;
 	}
 	let until = Instant::now() + Duration::from_millis(1500);
 	while RUNNING.load(Ordering::SeqCst) > 0 && Instant::now() < until {
@@ -159,12 +243,14 @@ pub(crate) fn shutdown() {
 	}
 }
 
-/// Settings changed: online mode off ends the room; "only show my pet" hides or shows the others.
+/// Settings changed: online mode off ends the room; online mode on auto-connects any active room;
+/// "only show my pet" and "passthrough" update the overlay.
 pub(crate) fn apply_settings(app: &AppHandle, shared: &Shared) {
 	if !online_enabled(shared) {
 		disconnect(app, shared);
 		return;
 	}
+	auto_connect(app, shared);
 	let (members, self_id, _) = LAST.lock().unwrap().clone();
 	sync_window(app, shared, &members, self_id);
 }
@@ -250,5 +336,5 @@ pub(crate) fn emote(shared: &Shared, item_id: &str) {
 /// The members last published, for a page that opened after the event (the overlay window).
 pub(super) fn snapshot() -> Value {
 	let (members, self_id, public) = LAST.lock().unwrap().clone();
-	json!({ "members": members, "selfId": self_id, "isPublic": public })
+	json!({ "members": members, "selfId": self_id, "isPublic": public, "positions": positions_json() })
 }

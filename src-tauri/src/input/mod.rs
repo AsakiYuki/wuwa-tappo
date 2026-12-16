@@ -57,6 +57,13 @@ fn needs_input_access() -> bool {
 
 /// One key or button going down or up, from any source.
 pub(crate) fn handle(app: &AppHandle, shared: &Shared, key: String, down: bool, side: &str) {
+	if key == "MouseLeft" {
+		if down {
+			crate::window::pet::maybe_begin_wayland_drag(app, shared);
+		} else {
+			crate::window::pet::finish_wayland_drag(app, shared);
+		}
+	}
 	let (counted, hotkey_emote) = {
 		let mut state = shared.state.lock().unwrap();
 		if !setting_bool(&state.settings, "inputEnabled", true) {

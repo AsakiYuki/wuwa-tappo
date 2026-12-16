@@ -21,6 +21,7 @@
 		onChestClock: listen("chest-clock"),
 		onChestOpened: listen("chest-opened"),
 		resizeWindow: (edge, dx, dy) => void invoke("resize_studio_edge", { edge, dx, dy }),
+		beginDrag: () => void invoke("begin_pet_drag"),
 		move: (dx, dy) => void invoke("move_pet", { dx, dy }),
 		setHoverArea: area => void invoke("set_hover_area", { area }),
 		// Online mode (src-tauri/src/online.rs). Only the studio may call these.
@@ -88,7 +89,7 @@
 	}
 	if (window.__WUWA_WAYLAND__) {
 		// On KDE the app drags the pet by the real cursor and needs to know when the drag ends.
-		for (const type of ["pointerup", "pointercancel"])
+		for (const type of ["mouseup", "pointerup", "pointercancel"])
 			window.addEventListener(type, () => void invoke("end_pet_drag"), true)
 		window.addEventListener(
 			"pointerdown",

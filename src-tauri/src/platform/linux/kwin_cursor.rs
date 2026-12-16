@@ -27,13 +27,27 @@ static CONNECTION: OnceLock<Connection> = OnceLock::new();
 /// Whether the KWin script should be (and, once the call went out, is) loaded.
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static DRAG: Mutex<Option<Drag>> = Mutex::new(None);
+static LAST_POS: Mutex<Option<(f64, f64)>> = Mutex::new(None);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum DragTarget {
+	Pet,
+	Remote(i64),
+}
 
 struct Drag {
-	monitor: Monitor,
+	target: DragTarget,
+	monitor: Option<Monitor>,
 	size: (f64, f64),
-	/// The cursor and the pet's top-left when the first cursor position of the drag arrived.
+	/// The cursor and the pet's top-left when the drag anchored.
 	anchor: Option<((f64, f64), (f64, f64))>,
+	/// True once pointer movement exceeded the click threshold and actually moved the pet.
+	moved: bool,
+	/// Last position computed during a remote pet drag, so end_drag can commit it.
+	last_pos: Option<(f64, f64)>,
 }
+
+const DRAG_THRESHOLD: f64 = 4.0;
 
 /// Sends the cursor at most once per frame (KWin reports every pointer motion). KWin only runs the
 /// reply callback on success, so if the app was killed without unloading the script, the script
@@ -76,12 +90,35 @@ impl Cursor {
 		else {
 			return true;
 		};
+		*LAST_POS.lock().unwrap() = Some((x, y));
 		if let Some(drag) = DRAG.lock().unwrap().as_mut() {
 			match drag.anchor {
-				None => drag.anchor = super::wayland::origin().map(|origin| ((x, y), origin)),
+				None => {
+					if drag.target == DragTarget::Pet {
+						drag.anchor = super::wayland::origin().map(|origin| ((x, y), origin));
+					}
+					if std::env::var_os("WUWA_TAPPO_DEBUG").is_some() {
+						eprintln!("kwin_cursor: drag anchor = {:?}", drag.anchor);
+					}
+				}
 				Some(((press_x, press_y), (left, top))) => {
-					let target = (left + x - press_x, top + y - press_y);
-					super::wayland::move_to(&self.app, &drag.monitor, drag.size, target);
+					if !drag.moved && (x - press_x).abs() + (y - press_y).abs() < DRAG_THRESHOLD {
+						// Ignore tiny jitter during a normal click.
+					} else {
+						drag.moved = true;
+						let target_pos = (left + x - press_x, top + y - press_y);
+						drag.last_pos = Some(target_pos);
+						match drag.target {
+							DragTarget::Pet => {
+								if let Some(monitor) = &drag.monitor {
+									super::wayland::move_to(&self.app, monitor, drag.size, target_pos);
+								}
+							}
+							DragTarget::Remote(member_id) => {
+								crate::online::room_move_member(&self.app, &self.shared, member_id, target_pos.0, target_pos.1, false);
+							}
+						}
+					}
 				}
 			}
 		}
@@ -178,6 +215,11 @@ async fn unload_script(connection: &Connection) -> zbus::Result<()> {
 	Ok(())
 }
 
+/// Most recent global cursor position reported by KWin, in logical pixels.
+pub fn last_pos() -> Option<(f64, f64)> {
+	*LAST_POS.lock().unwrap()
+}
+
 /// Starts following the cursor for a drag; until its first position arrives, the caller moves the
 /// pet itself. Returns true once the cursor drives the drag (the caller then ignores its deltas).
 pub fn drag(monitor: Monitor, size: (f64, f64)) -> bool {
@@ -188,15 +230,39 @@ pub fn drag(monitor: Monitor, size: (f64, f64)) -> bool {
 	if let Some(drag) = drag.as_ref() {
 		return drag.anchor.is_some();
 	}
-	*drag = Some(Drag { monitor, size, anchor: None });
+	let anchor = (*LAST_POS.lock().unwrap()).zip(super::wayland::origin());
+	*drag = Some(Drag { target: DragTarget::Pet, monitor: Some(monitor), size, anchor, moved: false, last_pos: None });
 	drop(drag);
 	set_active(true);
-	false
+	anchor.is_some()
 }
 
-/// Ends a drag; true if one was running.
-pub fn end_drag() -> bool {
-	DRAG.lock().unwrap().take().is_some()
+/// Starts dragging a specific remote player's pet by its member id from its current monitor-local position.
+pub fn drag_remote(member_id: i64, origin: (f64, f64)) -> bool {
+	if CONNECTION.get().is_none() {
+		return false;
+	}
+	let mut drag = DRAG.lock().unwrap();
+	if drag.is_some() {
+		return true;
+	}
+	let Some(cursor) = *LAST_POS.lock().unwrap() else { return false };
+	*drag = Some(Drag {
+		target: DragTarget::Remote(member_id),
+		monitor: None,
+		size: (0.0, 0.0),
+		anchor: Some((cursor, origin)),
+		moved: false,
+		last_pos: Some(origin),
+	});
+	drop(drag);
+	set_active(true);
+	true
+}
+
+/// Ends a drag; returns the dragged target and final position if it actually moved.
+pub fn end_drag() -> Option<(DragTarget, Option<(f64, f64)>)> {
+	DRAG.lock().unwrap().take().filter(|drag| drag.moved).map(|drag| (drag.target, drag.last_pos))
 }
 
 pub fn dragging() -> bool {

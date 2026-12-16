@@ -156,7 +156,10 @@ pub(crate) fn apply_settings(app: &AppHandle, shared: &Shared, previous: Option<
 	if let Some(window) = window(app, PET_LABEL) {
 		if layer_pet() {
 			#[cfg(target_os = "linux")]
-			wayland::set_passthrough(app, setting_bool(&settings, "passthrough", false));
+			{
+				kwin_cursor::end_drag();
+				wayland::set_passthrough(app, setting_bool(&settings, "passthrough", false));
+			}
 		} else {
 			let always_on_top = setting_bool(&settings, "alwaysOnTop", true);
 			let _ = window.set_always_on_top(always_on_top);
@@ -202,16 +205,20 @@ pub(crate) fn reset(app: &AppHandle, shared: &Shared) {
 /// Passes the cursor, relative to the pet window in logical pixels, to the page's hover-fade, when
 /// it changes whether the cursor is over the pet.
 pub(crate) fn feed_cursor(app: &AppHandle, shared: &Shared, x: f64, y: f64) {
-	let hovered = {
+	let (pet_size, hovered) = {
 		let mut state = shared.state.lock().unwrap();
-		let hovered = state.hover_area.map(|area| area.contains((x, y), size(&state.settings)));
+		let pet_size = size(&state.settings);
+		let hovered = state.hover_area.map(|area| area.contains((x, y), pet_size));
 		if hovered.is_some() && state.cursor == CursorFeed::On(hovered) {
+			drop(state);
+			crate::online::room_feed_cursor(app, shared, x, y, pet_size);
 			return;
 		}
 		state.cursor = CursorFeed::On(hovered);
-		hovered
+		(pet_size, hovered)
 	};
 	let _ = app.emit_to(PET_LABEL, "cursor", json!({ "x": x, "y": y, "hovered": hovered }));
+	crate::online::room_feed_cursor(app, shared, x, y, pet_size);
 }
 
 /// Stops the cursor feed; the page goes back to its own hover events.
@@ -219,6 +226,7 @@ fn stop_cursor_feed(app: &AppHandle, shared: &Shared) {
 	if std::mem::take(&mut shared.state.lock().unwrap().cursor) != CursorFeed::Off {
 		let _ = app.emit_to(PET_LABEL, "cursor", Value::Null);
 	}
+	crate::online::room_stop_cursor_feed(app);
 }
 
 /// Starts what feeds hover-fade the cursor: KWin on KDE Wayland, else a poll of the window system.
@@ -245,15 +253,27 @@ fn poll_cursor(app: AppHandle, shared: Shared) {
 		// WebKitGTK sometimes misses the pointer leaving a layer surface and `:hover` sticks.
 		#[cfg(target_os = "linux")]
 		if wayland_session() {
-			let wanted = hover_fade && layer_pet();
-			kwin_cursor::set_active(wanted || kwin_cursor::dragging());
-			if !wanted {
+			let passthrough = setting_bool(&settings, "passthrough", false);
+			let lock_drag = setting_bool(&settings, "lockDrag", false);
+			let drag_ready = layer_pet() && !passthrough && !lock_drag;
+			let wanted_hover = hover_fade && layer_pet();
+			kwin_cursor::set_active(wanted_hover || drag_ready || kwin_cursor::dragging());
+			if !wanted_hover {
 				stop_cursor_feed(&app, &shared);
 			}
 			continue;
 		}
-		if !(setting_bool(&settings, "passthrough", false) && hover_fade) {
-			stop_cursor_feed(&app, &shared);
+		let passthrough = setting_bool(&settings, "passthrough", false);
+		let room_needs_cursor = hover_fade && crate::online::room_visible();
+		if !(passthrough && hover_fade) {
+			if std::mem::take(&mut shared.state.lock().unwrap().cursor) != CursorFeed::Off {
+				let _ = app.emit_to(PET_LABEL, "cursor", Value::Null);
+			}
+			if !room_needs_cursor {
+				crate::online::room_stop_cursor_feed(&app);
+				continue;
+			}
+			crate::online::room_feed_cursor(&app, &shared, 0.0, 0.0, size(&settings));
 			continue;
 		}
 		let (Ok(cursor), Ok(origin), Ok(scale)) = (window.cursor_position(), window.inner_position(), window.scale_factor())
@@ -266,20 +286,99 @@ fn poll_cursor(app: AppHandle, shared: Shared) {
 
 /* -------------------------------- commands -------------------------------- */
 
+/// Starts a Wayland KWin drag directly from global `MouseLeft` press when the cursor is over
+/// the pet's character body (`#stage`) on an Overlay layer surface, so dragging still works even
+/// if WebKitGTK fails to deliver mouse events to an unfocused layer surface.
+pub(crate) fn maybe_begin_wayland_drag(app: &AppHandle, shared: &Shared) {
+	#[cfg(target_os = "linux")]
+	{
+		if !layer_pet() {
+			return;
+		}
+		let settings = settings(shared);
+		if !setting_bool(&settings, "alwaysOnTop", true)
+			|| setting_bool(&settings, "passthrough", false)
+			|| setting_bool(&settings, "lockDrag", false)
+		{
+			return;
+		}
+		let Some((cx, cy)) = kwin_cursor::last_pos() else {
+			return;
+		};
+		if let Some((ox, oy)) = wayland::origin() {
+			let scale = setting_f64(&settings, "scale", 1.0);
+			let show_keyboard = setting_bool(&settings, "showKeyboard", true);
+			let (rx, ry) = ((cx - ox) / scale, (cy - oy) / scale);
+			// `#stage` bounds in unscaled CSS pixels (above `.desk`), matching `src/styles/pet.scss`.
+			let in_stage = if show_keyboard {
+				(70.0..=270.0).contains(&rx) && (100.0..=278.0).contains(&ry)
+			} else {
+				(20.0..=220.0).contains(&rx) && (0.0..=178.0).contains(&ry)
+			};
+			if in_stage {
+				if let Some(monitor) = active_monitor(app, &settings) {
+					kwin_cursor::drag(monitor, size(&settings));
+				}
+				return;
+			}
+		}
+		if let Some((member_id, pos)) = crate::online::room_hit_test(cx, cy) {
+			kwin_cursor::drag_remote(member_id, pos);
+		}
+	}
+	let _ = (app, shared);
+}
+
+/// Starts a cursor-driven drag on Wayland right on mouse-down so dragging does not depend on
+/// WebKitGTK continuing to deliver `mousemove` events to an unfocused layer surface.
+#[tauri::command]
+pub(crate) fn begin_pet_drag(app: AppHandle, sender: Window, shared: tauri::State<Shared>) {
+	if sender.label() != PET_LABEL {
+		return;
+	}
+	let settings = settings(&shared);
+	if setting_bool(&settings, "passthrough", false) || setting_bool(&settings, "lockDrag", false) {
+		return;
+	}
+	#[cfg(target_os = "linux")]
+	if layer_pet() {
+		if let Some(monitor) = active_monitor(&app, &settings) {
+			kwin_cursor::drag(monitor, size(&settings));
+		}
+	}
+	let _ = &app;
+}
+
+/// Ends any active Wayland cursor-driven drag and persists the pet's (or remote member's) new position.
+pub(crate) fn finish_wayland_drag(app: &AppHandle, shared: &Shared) {
+	#[cfg(target_os = "linux")]
+	if let Some((target, last_pos)) = kwin_cursor::end_drag() {
+		match target {
+			kwin_cursor::DragTarget::Pet => {
+				if let Some((x, y)) = wayland::origin() {
+					shared.backend.lock().unwrap().set_pet_position(x, y);
+					save_later(app, shared);
+				}
+			}
+			kwin_cursor::DragTarget::Remote(member_id) => {
+				if let Some((x, y)) = last_pos {
+					crate::online::room_move_member(app, shared, member_id, x, y, true);
+				} else {
+					crate::online::room_save_positions(shared);
+				}
+			}
+		}
+	}
+	let _ = (app, shared);
+}
+
 /// The pointer was released (Wayland): ends a cursor-driven drag and remembers where the pet is.
 #[tauri::command]
 pub(crate) fn end_pet_drag(app: AppHandle, sender: Window, shared: tauri::State<Shared>) {
 	if sender.label() != PET_LABEL {
 		return;
 	}
-	#[cfg(target_os = "linux")]
-	if kwin_cursor::end_drag() {
-		if let Some((x, y)) = wayland::origin() {
-			shared.backend.lock().unwrap().set_pet_position(x, y);
-			save_later(&app, &shared);
-		}
-	}
-	let _ = (&app, &shared);
+	finish_wayland_drag(&app, &shared);
 }
 
 /// Drag delta from the pet page, in CSS pixels; the new spot is remembered.
@@ -291,6 +390,9 @@ pub(crate) fn move_pet(app: AppHandle, sender: Window, shared: tauri::State<Shar
 	let settings = settings(&shared);
 	if setting_bool(&settings, "passthrough", false) || setting_bool(&settings, "lockDrag", false) {
 		return;
+	}
+	if std::env::var_os("WUWA_TAPPO_DEBUG").is_some() {
+		eprintln!("pet: move_pet dx={dx} dy={dy} layer_pet={}", layer_pet());
 	}
 	let Some(window) = window(&app, PET_LABEL) else { return };
 	#[cfg(target_os = "linux")]

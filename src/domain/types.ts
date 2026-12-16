@@ -116,6 +116,8 @@ export type RawCollection = Partial<Omit<CollectionState, "version">> & {
 export interface SynthesisOptions {
 	type?: ItemType
 	mode?: SynthesisMode
+	/** Specific item IDs to consume (one entry per copy) when synthesizing a single batch. */
+	itemIds?: string[]
 }
 
 /* ------------------------------------------------------------------ */
@@ -234,6 +236,14 @@ export interface RoomMembersEvent {
 	selfId: number
 	/** Whether the room is public, once the server has said; null until then. */
 	isPublic: boolean | null
+	/** Saved or default monitor-local top-left position per visible remote member id. */
+	positions?: Record<string, { x: number; y: number }>
+}
+
+export interface RoomPositionEvent {
+	memberId: number
+	x: number
+	y: number
 }
 
 export type RoomStatusEvent =
@@ -280,12 +290,15 @@ export interface OnlineAPI {
 	roomShowMember(userId: number, shown: boolean): Promise<{ ok: boolean; error?: string }>
 	/** The owner's actions on another member: kick them or hand the room over. */
 	roomMember(action: "kick" | "transfer", userId: number): Promise<{ ok: boolean; error?: string }>
+	roomMoveMember?(memberId: number, x: number, y: number, commit: boolean): void
 	onRoomError(callback: (event: { message: string }) => void): void
 	/** Tells the room the outfit changed, after it was saved to the account. */
 	roomChanged(): Promise<{ ok: boolean }>
 	onRoomMembers(callback: (event: RoomMembersEvent) => void): void
 	onRoomStatus(callback: (event: RoomStatusEvent) => void): void
 	onRoomEmote(callback: (event: RoomEmoteEvent) => void): void
+	onRoomCursor(callback: (cursor: { x: number; y: number } | null) => void): void
+	onRoomPosition?(callback: (event: RoomPositionEvent) => void): void
 	/** Opens the Kuro login page in the browser; the outcome arrives through `onLogin`. */
 	loginStart(lang?: string): Promise<{ ok: boolean; error?: string }>
 	loginChoose(index: number): Promise<{ ok: boolean; error?: string }>
@@ -317,5 +330,6 @@ export interface PetAPI {
 	move(dx: number, dy: number): void
 	setHoverArea(area: HoverArea): void
 	resizeWindow(edge: ResizeEdge, dx: number, dy: number): void
+	beginDrag(): void
 	online: OnlineAPI
 }

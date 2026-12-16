@@ -67,6 +67,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 	tray::create(&handle, &shared)?;
 	input::start(&handle, &shared);
 	online::start_chests(&handle, &shared);
+	online::room_auto_connect(&handle, &shared);
 
 	// A fresh profile opens the studio.
 	let state = shared.backend.lock().unwrap().state();
@@ -114,6 +115,8 @@ fn main() {
 			online::online_room_snapshot,
 			online::online_room_looks,
 			online::online_room_member,
+			online::online_room_move_member,
+			pet::begin_pet_drag,
 			pet::move_pet,
 			pet::end_pet_drag,
 			pet::set_hover_area,

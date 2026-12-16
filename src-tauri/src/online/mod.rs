@@ -29,7 +29,10 @@ pub(crate) use commands::*;
 pub(crate) use http::API_HOST;
 pub(crate) use login::{handle_url as handle_login_url, SCHEME as LOGIN_SCHEME};
 pub(crate) use room::{
-	apply_settings as apply_room_settings, emote as room_emote, follow_pet as follow_room_pet, shutdown as room_shutdown,
+	apply_settings as apply_room_settings, auto_connect as room_auto_connect, emote as room_emote,
+	feed_overlay_cursor as room_feed_cursor, follow_pet as follow_room_pet, overlay_hit_test as room_hit_test,
+	overlay_move_member as room_move_member, overlay_save_positions as room_save_positions,
+	overlay_visible as room_visible, shutdown as room_shutdown, stop_overlay_cursor_feed as room_stop_cursor_feed,
 	tap as room_tap, ROOM_LABEL,
 };
 

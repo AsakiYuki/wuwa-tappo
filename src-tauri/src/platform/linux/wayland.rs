@@ -28,14 +28,21 @@ const CORNER_MARGIN: (f64, f64) = (24.0, 12.0);
 
 static WAYLAND: AtomicBool = AtomicBool::new(false);
 static LAYER_SHELL: AtomicBool = AtomicBool::new(false);
+static PASSTHROUGH: AtomicBool = AtomicBool::new(false);
 /// The pet's distance from the right and bottom edges of its screen, in logical pixels.
 static MARGINS: Mutex<(f64, f64)> = Mutex::new(CORNER_MARGIN);
+/// The pet's monitor index, always-on-top flag, and logical size (for positioning the room overlay).
+static PET_LAYOUT: Mutex<(usize, bool, (f64, f64))> = Mutex::new((0, true, (320.0, 350.0)));
+/// The room overlay's logical size (tight-fitted to the number of visible remote pets).
+static ROOM_SIZE: Mutex<(f64, f64)> = Mutex::new((228.0, 320.0));
 /// The pet's current top-left in global logical pixels (KWin's coordinates), once placed.
 static ORIGIN: Mutex<Option<(f64, f64)>> = Mutex::new(None);
 
 thread_local! {
 	/// The layer-surface window holding the pet's WebView (main thread only).
 	static LAYER_WINDOW: RefCell<Option<gtk::Window>> = const { RefCell::new(None) };
+	/// The layer-surface window holding the room overlay WebView (main thread only).
+	static ROOM_WINDOW: RefCell<Option<gtk::Window>> = const { RefCell::new(None) };
 }
 
 /// Records whether GTK runs on Wayland (not XWayland). Main thread, once at startup.
@@ -91,6 +98,114 @@ pub fn init_pet(window: &WebviewWindow, (width, height): (f64, f64)) -> bool {
 	true
 }
 
+/// Moves a freshly built, hidden room overlay window into a full-monitor layer surface.
+/// Individual remote pet rectangles are set as the input region so empty space stays click-through.
+/// Must be called on the GTK main thread.
+pub fn init_room(window: &WebviewWindow, (width, height): (f64, f64)) -> bool {
+	if !layer_shell() {
+		return false;
+	}
+	let (Ok(tao_window), Ok(content)) = (window.gtk_window(), window.default_vbox()) else { return false };
+
+	let layer = gtk::Window::new(gtk::WindowType::Toplevel);
+	if let Some(visual) = WidgetExt::screen(&layer).and_then(|screen| screen.rgba_visual()) {
+		layer.set_visual(Some(&visual));
+	}
+	layer.set_app_paintable(true);
+	layer.set_decorated(false);
+	layer.set_title("Wuwa Tappo Room");
+	layer.init_layer_shell();
+	let kde = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktop| desktop.to_uppercase().contains("KDE"));
+	layer.set_namespace(if kde { "dock" } else { "wuwa-tappo-room" });
+	layer.set_keyboard_mode(KeyboardMode::None);
+	// Ignore panel exclusive zones so (0, 0) matches the monitor's logical origin pixel-for-pixel.
+	layer.set_exclusive_zone(-1);
+	layer.set_anchor(Edge::Left, true);
+	layer.set_anchor(Edge::Top, true);
+	layer.set_layer_shell_margin(Edge::Left, 0);
+	layer.set_layer_shell_margin(Edge::Top, 0);
+	let (w, h) = (width.round() as i32, height.round() as i32);
+	*ROOM_SIZE.lock().unwrap() = (width, height);
+	layer.set_size_request(w, h);
+	layer.resize(w, h);
+
+	tao_window.remove(&content);
+	layer.add(&content);
+	sync_room_layer(&layer, &[]);
+	ROOM_WINDOW.with(|cell| *cell.borrow_mut() = Some(layer));
+	true
+}
+
+static ROOM_RECTS: Mutex<Vec<(i32, i32, i32, i32)>> = Mutex::new(Vec::new());
+
+fn apply_room_input_region(layer: &gtk::Window, rects: &[(i32, i32, i32, i32)]) {
+	let passthrough = PASSTHROUGH.load(Ordering::Relaxed);
+	let region = gtk::cairo::Region::create();
+	if !passthrough {
+		for &(x, y, w, h) in rects {
+			let _ = region.union_rectangle(&gtk::cairo::RectangleInt::new(x, y, w.max(1), h.max(1)));
+		}
+	}
+	layer.input_shape_combine_region(Some(&region));
+	if let Some(gdk_window) = layer.window() {
+		gdk_window.input_shape_combine_region(&region, 0, 0);
+		gdk_window.invalidate_rect(None, true);
+		gdk_window.display().flush();
+	}
+	layer.queue_draw();
+}
+
+fn sync_room_layer(layer: &gtk::Window, rects: &[(i32, i32, i32, i32)]) {
+	let (monitor_index, always_on_top, _) = *PET_LAYOUT.lock().unwrap();
+	let (room_w, room_h) = *ROOM_SIZE.lock().unwrap();
+	let (w, h) = (room_w.round() as i32, room_h.round() as i32);
+	if let Some(monitor) = gdk::Display::default().and_then(|display| display.monitor(monitor_index as i32)) {
+		layer.set_monitor(&monitor);
+	}
+	layer.set_layer(if always_on_top { Layer::Overlay } else { Layer::Bottom });
+	layer.set_size_request(w.max(1), h.max(1));
+	layer.resize(w.max(1), h.max(1));
+	apply_room_input_region(layer, rects);
+}
+
+fn sync_room_if_present() {
+	let rects = ROOM_RECTS.lock().unwrap().clone();
+	ROOM_WINDOW.with(|cell| {
+		if let Some(layer) = cell.borrow().as_ref() {
+			sync_room_layer(layer, &rects);
+		}
+	});
+}
+
+/// Updates the room overlay's clickable pet rectangles without toggling visibility.
+pub fn update_room_rects(app: &AppHandle, rects: Vec<(i32, i32, i32, i32)>) {
+	*ROOM_RECTS.lock().unwrap() = rects.clone();
+	let _ = app.run_on_main_thread(move || {
+		ROOM_WINDOW.with(|cell| {
+			if let Some(layer) = cell.borrow().as_ref() {
+				apply_room_input_region(layer, &rects);
+			}
+		});
+	});
+}
+
+/// Shows or hides the room overlay layer surface. Must be called on the GTK main thread.
+pub fn set_room_visible(visible: bool, size: (f64, f64), rects: Vec<(i32, i32, i32, i32)>) {
+	*ROOM_SIZE.lock().unwrap() = size;
+	*ROOM_RECTS.lock().unwrap() = rects.clone();
+	ROOM_WINDOW.with(|cell| {
+		if let Some(layer) = cell.borrow().as_ref() {
+			if visible {
+				sync_room_layer(layer, &rects);
+				layer.show_all();
+				apply_room_input_region(layer, &rects);
+			} else {
+				layer.hide();
+			}
+		}
+	});
+}
+
 /// Runs `action` on the layer window, on the main thread.
 fn with_layer(app: &AppHandle, action: impl FnOnce(&gtk::Window) + Send + 'static) {
 	let _ = app.run_on_main_thread(move || {
@@ -103,14 +218,45 @@ fn with_layer(app: &AppHandle, action: impl FnOnce(&gtk::Window) + Send + 'stati
 }
 
 pub fn show(app: &AppHandle) {
-	with_layer(app, |layer| layer.show_all());
+	with_layer(app, |layer| {
+		layer.show_all();
+		apply_passthrough(layer, PASSTHROUGH.load(Ordering::Relaxed), None);
+	});
+}
+
+fn apply_passthrough(layer: &gtk::Window, enabled: bool, size: Option<(i32, i32)>) {
+	if enabled {
+		let empty = gtk::cairo::Region::create();
+		layer.input_shape_combine_region(Some(&empty));
+		if let Some(gdk_window) = layer.window() {
+			gdk_window.input_shape_combine_region(&empty, 0, 0);
+		}
+	} else {
+		// Never fall back to `layer.allocation()` here: right after `show_all()` before GTK's first
+		// layout pass it is 1×1, which would shrink the clickable area to a single pixel.
+		let (width, height) = size.unwrap_or_else(|| {
+			let (_, _, (pet_w, pet_h)) = *PET_LAYOUT.lock().unwrap();
+			(pet_w.round() as i32, pet_h.round() as i32)
+		});
+		let full = gtk::cairo::Region::create_rectangle(&gtk::cairo::RectangleInt::new(0, 0, width.max(1), height.max(1)));
+		layer.input_shape_combine_region(None);
+		if let Some(gdk_window) = layer.window() {
+			gdk_window.input_shape_combine_region(&full, 0, 0);
+		}
+	}
+	if let Some(gdk_window) = layer.window() {
+		gdk_window.invalidate_rect(None, true);
+		gdk_window.display().flush();
+	}
+	layer.queue_draw();
 }
 
 /// Mouse passthrough: an empty input region lets every click reach what is underneath.
 pub fn set_passthrough(app: &AppHandle, enabled: bool) {
+	PASSTHROUGH.store(enabled, Ordering::Relaxed);
 	with_layer(app, move |layer| {
-		let empty = gtk::cairo::Region::create();
-		layer.input_shape_combine_region(if enabled { Some(&empty) } else { None });
+		apply_passthrough(layer, enabled, None);
+		sync_room_if_present();
 	});
 }
 
@@ -152,6 +298,10 @@ pub fn origin() -> Option<(f64, f64)> {
 fn apply_margins(layer: &gtk::Window, (right, bottom): (f64, f64)) {
 	layer.set_layer_shell_margin(Edge::Right, right.round() as i32);
 	layer.set_layer_shell_margin(Edge::Bottom, bottom.round() as i32);
+	if let Some(gdk_window) = layer.window() {
+		gdk_window.display().flush();
+	}
+	layer.queue_draw();
 }
 
 /// Moves the pet by a drag delta; returns its new top-left position to save.
@@ -161,7 +311,10 @@ pub fn drag(app: &AppHandle, monitor: &Monitor, size: (f64, f64), dx: f64, dy: f
 		*margins = clamp_margins((margins.0 - dx, margins.1 - dy), monitor, size);
 		*margins
 	};
-	with_layer(app, move |layer| apply_margins(layer, margins));
+	with_layer(app, move |layer| {
+		apply_margins(layer, margins);
+		sync_room_if_present();
+	});
 	saved_position(monitor, size)
 }
 
@@ -169,20 +322,27 @@ pub fn drag(app: &AppHandle, monitor: &Monitor, size: (f64, f64), dx: f64, dy: f
 pub fn move_to(app: &AppHandle, monitor: &Monitor, size: (f64, f64), origin: (f64, f64)) -> (f64, f64) {
 	let margins = margins_for(Some(origin), monitor, size);
 	*MARGINS.lock().unwrap() = margins;
-	with_layer(app, move |layer| apply_margins(layer, margins));
+	with_layer(app, move |layer| {
+		apply_margins(layer, margins);
+		sync_room_if_present();
+	});
 	saved_position(monitor, size)
 }
 
 /// Places the pet: screen, layer, size and margins.
 pub fn place(app: &AppHandle, monitor_index: usize, always_on_top: bool, (width, height): (f64, f64), margins: (f64, f64)) {
 	*MARGINS.lock().unwrap() = margins;
+	*PET_LAYOUT.lock().unwrap() = (monitor_index, always_on_top, (width, height));
 	with_layer(app, move |layer| {
+		let (w, h) = (width.round() as i32, height.round() as i32);
 		if let Some(monitor) = gdk::Display::default().and_then(|display| display.monitor(monitor_index as i32)) {
 			layer.set_monitor(&monitor);
 		}
 		layer.set_layer(if always_on_top { Layer::Overlay } else { Layer::Bottom });
-		layer.set_size_request(width.round() as i32, height.round() as i32);
-		layer.resize(width.round() as i32, height.round() as i32);
+		layer.set_size_request(w, h);
+		layer.resize(w, h);
 		apply_margins(layer, margins);
+		apply_passthrough(layer, PASSTHROUGH.load(Ordering::Relaxed), Some((w, h)));
+		sync_room_if_present();
 	});
 }

@@ -137,24 +137,32 @@ pub(crate) fn page_scripts() -> String {
 	format!("window.__WUWA_WAYLAND__ = {};\n{BRIDGE_JS}", wayland_session())
 }
 
-/// Minimal bridge injected into the click-through room overlay window (untrusted remote data):
-/// only exposes catalog init, room snapshot, and remote pet/emote listeners.
-pub(crate) fn room_page_scripts() -> &'static str {
-	r#";(() => {
+/// Minimal bridge injected into the room overlay window (untrusted remote data):
+/// only exposes catalog init, room snapshot, pet position updates, and remote pet/emote listeners.
+pub(crate) fn room_page_scripts() -> String {
+	format!(
+		r#"window.__WUWA_WAYLAND__ = {};
+;(() => {{
 	const tauri = () => window.__TAURI__
 	const invoke = (cmd, args) => tauri().core.invoke(cmd, args)
-	const listen = channel => callback => {
+	const listen = channel => callback => {{
 		tauri().event.listen(channel, event => callback(event.payload))
-	}
-	window.petAPI = {
+	}}
+	window.petAPI = {{
 		init: () => invoke("init"),
-		online: {
+		online: {{
 			roomSnapshot: () => invoke("online_room_snapshot"),
+			roomMoveMember: (memberId, x, y, commit) =>
+				void invoke("online_room_move_member", {{ memberId, x, y, commit }}),
 			onRoomMembers: listen("room-members"),
 			onRoomEmote: listen("room-emote"),
-		},
-	}
-})()"#
+			onRoomCursor: listen("room-cursor"),
+			onRoomPosition: listen("room-position"),
+		}},
+	}}
+}})()"#,
+		wayland_session()
+	)
 }
 
 /// Allows WebView navigation only within Tauri's local app origins (blocks external URLs and file:// drops).

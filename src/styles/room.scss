@@ -1,12 +1,10 @@
-// The overlay beside the pet window (src/renderer/room): the other room members' pets, bottom-aligned,
-// the nearest one next to the pet. The window is 720 x 170 CSS pixels (OVERLAY_SIZE in room.rs).
-
-$stage: 200px;
-$scale: 0.55;
-$slot: $stage * $scale;
+// Remote room pets overlay (src/renderer/room): matches original Wuwa Tappo 1.0.5
+// `.room-cat-shell` / `.cat-friend` / `.cat-friend__nickname` / `.local-emotion-bubble`.
+// The overlay window is 860 x 320 CSS pixels (OVERLAY_SIZE in online/room/overlay.rs).
 
 html,
-body {
+body,
+#root {
 	width: 100%;
 	height: 100%;
 	margin: 0;
@@ -19,94 +17,132 @@ body {
 }
 
 #roomRoot {
-	display: flex;
-	flex-direction: row-reverse;
-	align-items: flex-end;
-	justify-content: flex-start;
-	gap: 6px;
-	width: 100%;
-	height: 100%;
-	padding: 0 8px 6px;
-	box-sizing: border-box;
+	position: fixed;
+	inset: 0;
+	overflow: visible;
+	pointer-events: none;
 }
 
-.remote-pet {
+.room-cat-shell {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 200px;
+	height: 211px;
 	display: flex;
 	flex-direction: column;
-	align-items: center;
-	width: $slot;
-	flex: none;
+	overflow: visible;
+	pointer-events: auto;
+	cursor: grab;
+	opacity: 1;
+	transition: opacity 0.35s ease;
+	will-change: transform;
 }
 
-.remote-stage {
-	position: relative;
-	width: $slot;
-	height: $slot;
+.room-cat-shell--dragging {
+	cursor: grabbing;
+}
 
-	// The same 200 x 200 stage as the pet, shrunk from its top-left corner.
-	> img {
+.room-cat-shell--hover-auto-hidden {
+	opacity: 0.4;
+}
+
+.cat-friend {
+	position: relative;
+	z-index: 2;
+}
+
+.cat-friend--stack {
+	position: relative;
+	z-index: 2;
+	width: 200px;
+	height: 200px;
+	flex-shrink: 0;
+
+	> .cat {
 		position: absolute;
 		left: 0;
 		top: 0;
-		width: $stage;
-		height: $stage;
-		transform-origin: top left;
-		scale: $scale;
+		width: 200px;
+		height: 200px;
+		object-fit: contain;
 		pointer-events: none;
-	}
-
-	.remote-head {
-		z-index: 1;
-	}
-
-	.remote-body {
-		z-index: 2;
-	}
-
-	.remote-accessory {
-		z-index: 3;
+		transition: opacity 0.15s ease;
 	}
 }
 
-.remote-emote {
-	z-index: 4;
-	left: 50% !important;
-	top: -4px !important;
-	width: 56px !important;
-	height: 56px !important;
-	margin-left: -28px;
-	scale: 1 !important;
-	animation: remote-emote 2.6s ease-out forwards;
+.cat-friend__face {
+	z-index: 2;
 }
 
-@keyframes remote-emote {
+.cat-friend__base {
+	z-index: 2;
+}
+
+.cat-friend__part {
+	z-index: 3;
+}
+
+.cat-friend__nickname {
+	position: relative;
+	z-index: 1;
+	width: 180px;
+	margin: -21px 0 0;
+	padding: 0 12px;
+	box-sizing: border-box;
+	border-radius: 50px;
+	background: #fdf9ed;
+	box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+	font-size: 18px;
+	line-height: 32px;
+	color: #8e5e43;
+	font-weight: 700;
+	text-align: center;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	pointer-events: none;
+	align-self: flex-end;
+}
+
+.local-emotion-bubble-layer {
+	position: absolute;
+	top: 0;
+	right: 16px;
+	bottom: 0;
+	left: 16px;
+	overflow: visible;
+	pointer-events: none;
+	z-index: 12;
+}
+
+.local-emotion-bubble {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	animation: local-emotion-float-up 1s ease-out forwards;
+}
+
+.local-emotion-bubble__img {
+	width: 80px;
+	height: 80px;
+	object-fit: contain;
+	pointer-events: none;
+}
+
+@keyframes local-emotion-float-up {
 	0% {
-		opacity: 0;
-		translate: 0 12px;
-	}
-	12% {
 		opacity: 1;
-		translate: 0 0;
+		transform: translate(-50%, -30%) scale(1);
 	}
-	85% {
+	70% {
 		opacity: 1;
 	}
 	100% {
 		opacity: 0;
-		translate: 0 -16px;
+		transform: translate(-50%, calc(-30% - 102px)) scale(1.08);
 	}
-}
-
-.remote-name {
-	max-width: $slot + 20px;
-	margin-top: -6px;
-	padding: 1px 10px;
-	border-radius: 10px;
-	background: rgba(80, 52, 36, 0.78);
-	color: #fff4dc;
-	font-size: 12px;
-	line-height: 18px;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
 }

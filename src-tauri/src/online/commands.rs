@@ -142,6 +142,24 @@ pub(crate) fn online_room_changed(window: tauri::Window) -> Value {
 	json!({ "ok": true })
 }
 
+/// Moves one remote player's pet to `(x, y)` on the room overlay and optionally persists it.
+#[tauri::command]
+pub(crate) fn online_room_move_member(
+	window: tauri::Window,
+	app: tauri::AppHandle,
+	shared: tauri::State<Shared>,
+	member_id: i64,
+	x: f64,
+	y: f64,
+	commit: bool,
+) -> Value {
+	if window.label() != room::ROOM_LABEL {
+		return fail(WINDOW_DENIED);
+	}
+	room::overlay_move_member(&app, &shared, member_id, x, y, commit);
+	json!({ "ok": true })
+}
+
 /* ------------------------------ login commands ------------------------------ */
 
 /// Starts the browser login: opens the Kuro login page. The result arrives as `online-login` events.

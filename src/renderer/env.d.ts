@@ -7,6 +7,7 @@ declare global {
 
 	interface Window {
 		petAPI: PetAPI
+		__WUWA_WAYLAND__?: boolean
 	}
 }
 
