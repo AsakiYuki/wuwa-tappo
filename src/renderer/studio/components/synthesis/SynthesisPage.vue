@@ -6,6 +6,7 @@ import { getSynthesisGroups, pickSynthesisMaterials, type SynthesisGroup } from 
 import { RARITY_LABELS, TYPE_LABELS } from "../../lib/constants"
 import { command, items, showResults, state } from "../../store"
 import { toast } from "../../toast"
+import AtlasTabBar from "../AtlasTabBar.vue"
 import ModalDialog from "../ModalDialog.vue"
 
 defineProps<{ visible: boolean }>()
@@ -68,18 +69,7 @@ async function synthesize(count: 1 | 10) {
 	<section id="page-synthesis" class="page module-block synthesis-panel" :hidden="!visible">
 		<div id="synthesisRoot">
 			<div class="panel-content">
-				<div class="atlas-tab">
-					<button
-						v-for="option in modes"
-						:key="option.value"
-						class="atlas-tab-item"
-						:class="{ selected: mode === option.value }"
-						:data-synth-mode="option.value"
-						@click="setMode(option.value)"
-					>
-						{{ option.label }}
-					</button>
-				</div>
+				<AtlasTabBar :model-value="mode" :tabs="modes" @update:model-value="setMode($event as SynthesisMode)" />
 				<div class="synthesis-main">
 					<div id="synthesisCircle" class="synthesis-success" />
 					<div id="synthesisSlots" class="synthesis-list">

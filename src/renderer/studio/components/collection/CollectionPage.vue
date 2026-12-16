@@ -12,6 +12,7 @@ import {
 	setInventoryType,
 	state,
 } from "../../store"
+import AtlasTabBar from "../AtlasTabBar.vue"
 import FilterBar from "./FilterBar.vue"
 import InventoryGroup from "./InventoryGroup.vue"
 import OutfitPreview from "./OutfitPreview.vue"
@@ -20,12 +21,12 @@ import VirtualGrid from "./VirtualGrid.vue"
 /** Shared by the Bag (owned items) and Atlas (every item) tabs. */
 defineProps<{ visible: boolean }>()
 
-const typeTabs: Array<{ value: InventoryType; label: string }> = [
-	{ value: "all", label: "Recent" },
+const typeTabs = computed(() => [
+	{ value: "all", label: isAtlas.value ? "All" : "Recent", id: "allTab" },
 	{ value: "character", label: "Characters" },
 	{ value: "accessory", label: "Accessories" },
 	{ value: "emote", label: "Emotes" },
-]
+])
 
 const inventory = useTemplateRef<HTMLDivElement>("inventory")
 
@@ -52,19 +53,11 @@ watch(inventoryScrollReset, () =>
 				<OutfitPreview v-if="state" />
 			</div>
 			<div id="typeTabs">
-				<div class="atlas-tab">
-					<button
-						v-for="tab in typeTabs"
-						:id="tab.value === 'all' ? 'allTab' : undefined"
-						:key="tab.value"
-						class="atlas-tab-item"
-						:class="{ selected: inventoryType === tab.value }"
-						:data-type="tab.value"
-						@click="setInventoryType(tab.value)"
-					>
-						{{ tab.value === "all" && isAtlas ? "All" : tab.label }}
-					</button>
-				</div>
+				<AtlasTabBar
+					:model-value="inventoryType"
+					:tabs="typeTabs"
+					@update:model-value="setInventoryType($event as InventoryType)"
+				/>
 			</div>
 			<FilterBar />
 			<div id="replaceBar" :hidden="replaceSlot === null">

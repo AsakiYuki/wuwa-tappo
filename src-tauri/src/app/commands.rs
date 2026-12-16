@@ -198,6 +198,9 @@ fn finish_state_command(app: &AppHandle, shared: &Shared, name: &str, reply: &Va
 			autostart_error = sync_autostart(shared, previous.map(|previous| setting_bool(previous, "autoStart", false)));
 			refresh_cache(shared);
 			pet::apply_settings(app, shared, previous);
+			if previous.is_some_and(|prev| prev["onlineMode"] != settings(shared)["onlineMode"]) {
+				studio::redraw(app);
+			}
 		}
 		// A reset turns auto-start off; an import keeps the current choice. Either way the entry is
 		// brought in line with the setting.

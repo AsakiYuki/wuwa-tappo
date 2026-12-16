@@ -138,6 +138,23 @@ pub(crate) fn show(app: &AppHandle, shared: &Shared, page: Option<String>) {
 }
 
 /// Closes the studio, freeing its web process; the app keeps running.
+/// Requests a full GTK redraw of the studio window on Linux (clears stale damage rects on Wayland).
+pub(crate) fn redraw(app: &AppHandle) {
+	#[cfg(target_os = "linux")]
+	{
+		let handle = app.clone();
+		let _ = app.run_on_main_thread(move || {
+			if let Some(studio) = window(&handle, STUDIO_LABEL) {
+				if let Ok(gtk_window) = studio.gtk_window() {
+					gtk::prelude::WidgetExt::queue_draw(&gtk_window);
+				}
+			}
+		});
+	}
+	#[cfg(not(target_os = "linux"))]
+	let _ = app;
+}
+
 pub(crate) fn close(app: &AppHandle) {
 	if let Some(studio) = window(app, STUDIO_LABEL) {
 		let _ = studio.destroy();

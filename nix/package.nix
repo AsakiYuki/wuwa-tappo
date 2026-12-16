@@ -108,7 +108,7 @@ rustPlatform.buildRustPackage {
     npm test
   '';
   # These look at who owns system files, which is not root in the build sandbox.
-  checkFlags = map (test: "--skip=linux_input_access::tests::" + test) [
+  checkFlags = map (test: "--skip=platform::linux::input_access::tests::" + test) [
     "executables_outside_root_controlled_directories_are_refused"
     "system_executables_resolve_to_root_owned_files"
   ];

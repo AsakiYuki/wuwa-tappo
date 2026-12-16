@@ -15,12 +15,10 @@ const OFFLINE_TABS: Array<{ page: StudioPage; icon: string; label: string }> = [
 const ONLINE_TAB = { page: "online" as StudioPage, icon: "room", label: "Multiplayer" }
 const SETTINGS_TAB = { page: "settings" as StudioPage, icon: "setting", label: "Settings" }
 
+const onlineMode = computed(() => state.value?.settings.onlineMode === true)
+
 /** Online mode swaps the local Synthesis and Chests tabs for the Online tab. */
-const tabs = computed(() => [
-	...SHARED_TABS,
-	...(state.value?.settings.onlineMode ? [ONLINE_TAB] : OFFLINE_TABS),
-	SETTINGS_TAB,
-])
+const tabs = computed(() => [...SHARED_TABS, ...(onlineMode.value ? [ONLINE_TAB] : OFFLINE_TABS), SETTINGS_TAB])
 
 /** Sub-pages keep their parent tab highlighted. */
 const PARENT_TAB: Partial<Record<StudioPage, StudioPage>> = {

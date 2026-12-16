@@ -1,16 +1,23 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue"
+import { computed, onBeforeUnmount, ref, watch } from "vue"
 import { state, updateSettings } from "../../store"
 import type { RangeSpec } from "./schema"
 import SettingRow from "./SettingRow.vue"
 
-const props = defineProps<{ spec: RangeSpec; disabled?: boolean }>()
+const props = defineProps<{ spec: RangeSpec; disabled?: boolean; live?: boolean }>()
 
-// Dragging only updates a local draft; the setting is saved once the pointer or key is released.
+const LIVE_THROTTLE_MS = 100
+
+// Dragging updates a local draft immediately; live sliders also push throttled previews to the pet.
 const draft = ref(state.value.settings[props.spec.key])
+let lastCommitted = draft.value
+let throttleTimer: number | undefined
 watch(
 	() => state.value.settings[props.spec.key],
-	value => (draft.value = value),
+	value => {
+		draft.value = value
+		lastCommitted = value
+	},
 )
 
 const progress = computed(() => ((draft.value - props.spec.min) / (props.spec.max - props.spec.min)) * 100)
@@ -20,7 +27,27 @@ const display = computed(() => {
 	return `${Math.round(draft.value * 100)}%`
 })
 
-const commit = () => updateSettings({ [props.spec.key]: draft.value })
+function flush() {
+	window.clearTimeout(throttleTimer)
+	throttleTimer = undefined
+	if (draft.value === lastCommitted) return
+	lastCommitted = draft.value
+	void updateSettings({ [props.spec.key]: draft.value })
+}
+
+function onInput(event: Event) {
+	draft.value = Number((event.target as HTMLInputElement).value)
+	if (!props.live || throttleTimer !== undefined) return
+	throttleTimer = window.setTimeout(() => {
+		throttleTimer = undefined
+		if (draft.value !== lastCommitted) {
+			lastCommitted = draft.value
+			void updateSettings({ [props.spec.key]: draft.value })
+		}
+	}, LIVE_THROTTLE_MS)
+}
+
+onBeforeUnmount(() => window.clearTimeout(throttleTimer))
 </script>
 
 <template>
@@ -37,9 +64,10 @@ const commit = () => updateSettings({ [props.spec.key]: draft.value })
 				:disabled="disabled"
 				:value="draft"
 				:style="{ '--range-progress': `${progress}%` }"
-				@input="draft = Number(($event.target as HTMLInputElement).value)"
-				@pointerup="commit"
-				@keyup="commit"
+				@input="onInput"
+				@pointerup="flush"
+				@keyup="flush"
+				@change="flush"
 			/>
 			<span :id="`${spec.key}Value`" class="setting-value">{{ display }}</span>
 		</div>

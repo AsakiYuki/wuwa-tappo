@@ -55,8 +55,30 @@ h3 {
 .tab-bar {
 	flex-shrink: 0;
 }
-.tab-btn {
+.tab-bar .tab-btn {
 	flex-shrink: 0;
+	// Avoid per-button filter layers: WebKitGTK leaves clipped ghost pixels when sidebar tabs reflow.
+	filter: none;
+	transition: background-color 0.15s ease;
+}
+.tab-bar .tab-btn--active:not(:last-of-type) {
+	box-shadow:
+		0 4px #e7b77c,
+		0 7px 4px rgba(0, 0, 0, 0.1);
+	filter: none;
+}
+.common-btn:not(:disabled),
+.setting-item .setting-btn:not(:disabled) {
+	filter: none;
+	box-shadow: 0 2px #e7b77c;
+}
+.setting-item .setting-switch .setting-slider {
+	filter: none;
+	box-shadow: 0 2px #e7b77c;
+}
+.setting-item .setting-switch input:checked + .setting-slider {
+	filter: none;
+	box-shadow: 0 2px #995e3f;
 }
 .module-content {
 	align-self: center;
@@ -141,16 +163,6 @@ h3 {
 	flex: 1;
 	padding: 0 15px;
 	outline: none;
-
-	&.selected {
-		height: 40px;
-		margin-top: -2px;
-		border: 1px solid $color-border-strong;
-		background: $color-highlight;
-		box-shadow: 0 2px $color-border-strong;
-		color: $color-text;
-		line-height: 38px;
-	}
 }
 
 .atlas-select {
@@ -167,6 +179,22 @@ h3 {
 	height: 34px;
 	line-height: 30px;
 	min-width: 100px;
+
+	&:after {
+		transition: transform 0.2s ease;
+	}
+}
+.setting-select-box {
+	min-width: 168px;
+
+	.select-input {
+		width: 100%;
+		font-size: 16px;
+		color: $color-text;
+	}
+}
+.setting-select-option {
+	padding: 6px 14px;
 }
 .select-item .select-option {
 	top: 50px;
@@ -374,18 +402,26 @@ h3 {
 }
 
 // Settings panel
+.settings-scroll {
+	flex: 1 1 0;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding-right: 10px;
+}
 #settingsRows {
 	min-width: 0;
 }
 
 .settings-tab-content {
-	padding-top: 6px;
+	padding-top: 2px;
 }
 .settings-tab-panel[hidden] {
 	display: none !important;
 }
 .setting-item {
 	min-height: 48px;
+	gap: 16px;
 }
 .setting-item {
 	&.has-sub {
@@ -483,6 +519,17 @@ h3 {
 	.setting-btn {
 		line-height: 26px;
 	}
+}
+.settings-loading-overlay {
+	position: absolute;
+	inset: 0;
+	z-index: 40;
+	background: rgba(254, 241, 217, 0.55);
+	backdrop-filter: blur(1px);
+}
+.fade-enter-from,
+.fade-leave-to {
+	opacity: 0;
 }
 .setting-copyright {
 	font-size: 12px;
@@ -800,7 +847,9 @@ dialog {
 	flex-shrink: 0;
 }
 
-#page-settings > .panel-content,
+#page-settings > .panel-content {
+	overflow: hidden;
+}
 #page-keyboard-labels > .panel-content,
 #page-presets > .panel-content,
 #page-draw > .panel-content {
@@ -845,6 +894,23 @@ dialog {
 }
 .select-item .select-option:popover-open {
 	display: block;
+	animation: select-option-in 0.16s ease-out;
+}
+@keyframes select-option-in {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.select-item .select-input:after {
+		transition: none;
+	}
+	.select-item .select-option:popover-open {
+		animation: none;
+	}
 }
 .select-option::backdrop {
 	background: transparent;
