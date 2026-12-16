@@ -7,7 +7,7 @@ export type BooleanSettingKey = {
 	[Key in keyof Settings]: Settings[Key] extends boolean ? Key : never
 }[keyof Settings]
 
-export type RangeSettingKey = "opacity" | "scale" | "bubbleLifetime"
+export type RangeSettingKey = "opacity" | "scale" | "bubbleLifetime" | "randomEmoteProbability"
 
 export const SETTINGS_TABS: Array<{ id: SettingsTab; label: string }> = [
 	{ id: "general", label: "General" },
@@ -20,16 +20,26 @@ export const SETTINGS_TABS: Array<{ id: SettingsTab; label: string }> = [
 export interface RangeSpec {
 	key: RangeSettingKey
 	title: string
+	description?: string
 	min: number
 	max: number
 	step: number
-	unit: "percent" | "seconds"
+	unit: "percent" | "percent-int" | "seconds"
 }
 
 export const RANGES: Record<RangeSettingKey, RangeSpec> = {
 	opacity: { key: "opacity", title: "Pet Opacity", min: 0.3, max: 1, step: 0.05, unit: "percent" },
 	scale: { key: "scale", title: "Pet Scale", min: 0.65, max: 1.5, step: 0.05, unit: "percent" },
 	bubbleLifetime: { key: "bubbleLifetime", title: "Bubble Lifetime", min: 0.5, max: 3, step: 0.25, unit: "seconds" },
+	randomEmoteProbability: {
+		key: "randomEmoteProbability",
+		title: "Random Emote Trigger Probability",
+		description: "Chance to send a random equipped emote during input (0% = counter wrap only).",
+		min: 0,
+		max: 50,
+		step: 1,
+		unit: "percent-int",
+	},
 }
 
 export interface SwitchSpec {
@@ -63,10 +73,22 @@ const SWITCHES: SwitchSpec[] = [
 	},
 	{ key: "showKeyboard", title: "Show Keyboard", tab: "pet" },
 	{
+		key: "randomCharacter",
+		title: "Random Character",
+		tab: "pet",
+		description: "Once enabled, the character will change randomly every 30 minutes.",
+	},
+	{
+		key: "randomAccessory",
+		title: "Random Accessories",
+		tab: "pet",
+		description: "Once enabled, the accessories will change randomly every 30 minutes.",
+	},
+	{
 		key: "autoEmote",
-		title: "Auto Emote on Key Taps",
+		title: "Send Random Emotes During Input",
 		tab: "bubbles",
-		description: "Show a random equipped emote after the counter wraps.",
+		description: "Show a random equipped emote during input or when the counter wraps.",
 	},
 	{
 		key: "showPressedKeys",

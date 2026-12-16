@@ -1,7 +1,20 @@
 <script setup lang="ts">
-import { computed } from "vue"
+import { computed, ref } from "vue"
 import { assetPath, itemName } from "../../../shared/assets"
-import { MAX_EMOTES, chooseEmoteSlot, command, getItem, navigate, playEmote, replaceSlot, state } from "../../store"
+import type { Preset } from "../../../shared/types"
+import { syncUpdatePreset } from "../../online/session"
+import {
+	MAX_EMOTES,
+	chooseEmoteSlot,
+	command,
+	getItem,
+	navigate,
+	playEmote,
+	replaceSlot,
+	selectedPresetId,
+	state,
+} from "../../store"
+import { toast } from "../../toast"
 import PresetThumb from "./PresetThumb.vue"
 
 const MIN_PRESET_SLOTS = 6
@@ -28,6 +41,44 @@ const presetSlots = computed(() => {
 	const presets = state.value.presets
 	return Array.from({ length: Math.max(MIN_PRESET_SLOTS, presets.length + 1) }, (_, index) => presets[index])
 })
+
+const selectedPreset = computed(() =>
+	selectedPresetId.value ? (state.value.presets.find(preset => preset.id === selectedPresetId.value) ?? null) : null,
+)
+
+const canUpdatePreset = computed(() => {
+	const preset = selectedPreset.value
+	if (!preset) return false
+	if (preset.character !== state.value.character || preset.accessory !== state.value.accessory) return true
+	if (preset.emotes.length !== state.value.emotes.length) return true
+	return preset.emotes.some((id, index) => id !== state.value.emotes[index])
+})
+
+const updating = ref(false)
+
+async function togglePreset(preset: Preset) {
+	if (selectedPresetId.value === preset.id) {
+		selectedPresetId.value = null
+		return
+	}
+	selectedPresetId.value = preset.id
+	await command("preset-load", preset.id)
+}
+
+async function updateSelectedPreset() {
+	const preset = selectedPreset.value
+	if (!preset || updating.value) return
+	updating.value = true
+	try {
+		const result = await command("preset-update", { id: preset.id })
+		if (result.ok) {
+			void syncUpdatePreset(preset.id)
+			toast(`Updated preset “${preset.name}”`)
+		}
+	} finally {
+		updating.value = false
+	}
+}
 
 function playSlotEmote(id: string | undefined, event: MouseEvent) {
 	if (!id || !getItem(id)) return
@@ -74,6 +125,16 @@ function editPresets(event?: MouseEvent) {
 					</button>
 				</div>
 			</div>
+			<button
+				v-if="canUpdatePreset"
+				id="updatePreset"
+				class="common-btn preset-save-button"
+				type="button"
+				:disabled="updating"
+				@click="updateSelectedPreset"
+			>
+				Update Preset
+			</button>
 		</div>
 		<div class="my-preset">
 			<div class="my-preset-title">My Presets</div>
@@ -82,8 +143,9 @@ function editPresets(event?: MouseEvent) {
 					<button
 						v-if="preset"
 						class="preset-item"
+						:class="{ 'preset-item--active': selectedPresetId === preset.id }"
 						:title="preset.name"
-						@click="command('preset-load', preset.id)"
+						@click="togglePreset(preset)"
 						@contextmenu="editPresets"
 					>
 						<PresetThumb :character-id="preset.character" :accessory-id="preset.accessory" />

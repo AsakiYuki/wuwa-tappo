@@ -191,6 +191,7 @@ const selectValue = (event: Event) => (event.target as HTMLSelectElement).value
 
 					<div class="settings-tab-panel" role="tabpanel" :hidden="activeTab !== 'bubbles'">
 						<SwitchSetting v-for="spec in switchesFor('bubbles')" :key="spec.key" :spec="spec" />
+						<RangeSetting :spec="RANGES.randomEmoteProbability" :disabled="!settings.autoEmote" />
 						<RangeSetting :spec="RANGES.bubbleLifetime" />
 						<SettingRow title="Bubble Color" description="Used for key and emote bubbles.">
 							<input
