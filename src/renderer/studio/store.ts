@@ -90,8 +90,8 @@ export function setInventoryFilter(key: keyof InventoryFilters, value: string) {
 	inventoryScrollReset.value++
 }
 
-/** Pages that only exist offline (local draws and synthesis). */
-const OFFLINE_PAGES: StudioPage[] = ["draw", "synthesis"]
+/** Pages that only exist offline (local unlimited draws). */
+const OFFLINE_PAGES: StudioPage[] = ["draw"]
 
 export function navigate(next: StudioPage) {
 	if (state.value?.settings.onlineMode && OFFLINE_PAGES.includes(next)) next = "online"

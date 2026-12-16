@@ -121,13 +121,30 @@ export function setFavorite(assetId: number, favorite: boolean) {
 	)
 }
 
+export interface OnlineSynthesisReward {
+	assetId: number
+	name: string
+	rarity: string
+	type: string
+}
+
 /** Trades duplicates for a new item. `sameLevel` picks the original's same-rarity route over the next-rarity one. */
-export function synthesize(assetIds: number[], sameLevel: boolean) {
+export function synthesize(assetIds: number[], sameLevel: boolean): Promise<OnlineSynthesisReward> {
 	if (assetIds.length === 0 || assetIds.length > 20 || !positiveIds(assetIds))
 		throw new Error("Pick the items to trade")
-	return exclusive(() =>
-		call("POST", sameLevel ? "api/frontend/assets/synthesis/same-level" : "api/frontend/assets/synthesis", {
-			asset_ids: assetIds,
-		}),
-	)
+	return exclusive(async () => {
+		const raw = await call<Record<string, unknown>>(
+			"POST",
+			sameLevel ? "api/frontend/assets/synthesis/same-level" : "api/frontend/assets/synthesis",
+			{ asset_ids: assetIds },
+		)
+		await syncBag()
+		const assetId = Number(raw?.asset_id ?? raw?.id ?? 0)
+		return {
+			assetId: Number.isSafeInteger(assetId) && assetId > 0 ? assetId : 0,
+			name: typeof raw?.asset_name === "string" ? raw.asset_name : typeof raw?.name === "string" ? raw.name : "",
+			rarity: typeof raw?.rarity_type === "string" ? raw.rarity_type : "",
+			type: typeof raw?.asset_type === "string" ? raw.asset_type : "",
+		}
+	})
 }

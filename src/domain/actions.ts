@@ -84,9 +84,24 @@ function synthesize(
 	if (mode === "upgrade" && rarity === "epic") throw Error("Epic is the highest rarity; choose same-tier synthesis")
 
 	const materials = items.filter(item => item.rarity === rarity && item.type === type)
-	const available = materials.reduce((total, item) => total + spareCopies(state, item), 0)
-	if (available < cost * count)
-		throw Error("Not enough duplicate items of this type and rarity; required: " + cost * count + " items")
+	const materialById = new Map(materials.map(item => [item.id, item]))
+	const selectedIds = options.itemIds
+	if (selectedIds) {
+		if (count !== 1 || selectedIds.length !== cost) throw Error("Invalid synthesis material selection")
+		const needed = new Map<string, number>()
+		for (const id of selectedIds) {
+			if (!materialById.has(id)) throw Error("Select items of the same type and rarity")
+			needed.set(id, (needed.get(id) ?? 0) + 1)
+		}
+		for (const [id, qty] of needed) {
+			if (spareCopies(state, materialById.get(id)!) < qty)
+				throw Error("Not enough duplicate items of this type and rarity; required: " + cost + " items")
+		}
+	} else {
+		const available = materials.reduce((total, item) => total + spareCopies(state, item), 0)
+		if (available < cost * count)
+			throw Error("Not enough duplicate items of this type and rarity; required: " + cost * count + " items")
+	}
 
 	const targetRarity = mode === "same" ? rarity : RARITIES[RARITIES.indexOf(rarity) + 1]
 	const targets = items.filter(item => item.rarity === targetRarity && item.type === type)
@@ -95,12 +110,16 @@ function synthesize(
 	const draft = structuredClone(state)
 	const results: HistoryEntry[] = []
 	for (let index = 0; index < count; index++) {
-		let remaining = cost
-		for (const item of materials) {
-			const taken = Math.min(remaining, spareCopies(draft, item))
-			if (taken > 0) draft.owned[item.id] -= taken
-			remaining -= taken
-			if (!remaining) break
+		if (selectedIds) {
+			for (const id of selectedIds) draft.owned[id] -= 1
+		} else {
+			let remaining = cost
+			for (const item of materials) {
+				const taken = Math.min(remaining, spareCopies(draft, item))
+				if (taken > 0) draft.owned[item.id] -= taken
+				remaining -= taken
+				if (!remaining) break
+			}
 		}
 		const unowned = targets.filter(item => !draft.owned[item.id])
 		results.push(award(draft, pickRandom(unowned.length ? unowned : targets, random), "synthesis"))

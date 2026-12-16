@@ -116,6 +116,29 @@ test("Ten syntheses consume 100 duplicates, keep one copy, and do nothing when m
 	assert.throws(() => core.synthesize(s, items, 10, "common"))
 	assert.equal(JSON.stringify(s), snapshot)
 })
+test("Synthesis with explicit itemIds consumes only the selected copies", () => {
+	const s = core.initial(items)
+	const commons = items.filter(i => i.type === "character" && i.rarity === "common")
+	const [first, second] = commons
+	s.owned[first.id] = 6
+	s.owned[second.id] = 6
+	const selected = [second.id, second.id, second.id, second.id, second.id]
+	const result = core.synthesize(s, items, 1, "common", () => 0.1, {
+		type: "character",
+		mode: "same",
+		itemIds: selected,
+	})
+	assert.equal(result.length, 1)
+	assert.equal(s.owned[first.id], 6)
+	assert.equal(s.owned[second.id], 1)
+	assert.throws(() =>
+		core.synthesize(s, items, 1, "common", () => 0.1, {
+			type: "character",
+			mode: "same",
+			itemIds: selected,
+		}),
+	)
+})
 test("Hold animation defaults off and persists when enabled", () => {
 	const s = core.initial(items)
 	assert.equal(s.settings.holdAnimation, false)

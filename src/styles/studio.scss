@@ -80,6 +80,119 @@ h3 {
 	filter: none;
 	box-shadow: 0 2px #995e3f;
 }
+
+// Room tab (original 1.0.5 MainPanelRoomTab rules missing from base styles.css)
+.room-entry-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px 20px;
+	margin: 12px 0;
+}
+.join-rooms .join-rooms-btn:not(:disabled) {
+	filter: none;
+	box-shadow: 0 2px #995e3f;
+}
+.room-unavailable-hint {
+	margin: 12px 0 0;
+	font-size: 15px;
+	color: $color-muted;
+}
+.setting-item.room-setting {
+	margin: 16px 0 0;
+	gap: 16px;
+}
+.setting-item.room-setting + .setting-item.room-setting {
+	margin-top: 10px;
+}
+.setting-item.room-setting .setting-switch input {
+	display: block;
+	position: absolute;
+}
+.setting-item.room-setting .setting-switch input:focus-visible + .setting-slider {
+	outline: 2px solid $color-text;
+	outline-offset: 2px;
+}
+.setting-item.room-setting .setting-switch input:disabled + .setting-slider {
+	cursor: not-allowed;
+}
+label.room-setting {
+	cursor: pointer;
+}
+.room-members {
+	margin: 28px 0 0;
+	padding: 0;
+
+	.room-member-name {
+		display: block;
+		flex: 1 1 0;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 18px;
+		color: $color-text;
+	}
+
+	.room-member-actions {
+		display: flex;
+		align-items: center;
+		flex-shrink: 0;
+		gap: 12px;
+		margin-left: 7px;
+
+		button {
+			color: $color-text;
+			white-space: nowrap;
+			cursor: pointer;
+
+			&:disabled {
+				opacity: 0.5;
+				cursor: not-allowed;
+			}
+		}
+	}
+
+	.room-kick-btn {
+		width: 36px;
+		height: 36px;
+		padding: 0;
+		border: 0;
+		background: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABYAAAAWCAYAAADEtGw7AAAACXBIWXMAAAsTAAALEwEAmpwYAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAOdEVYdFNvZnR3YXJlAEZpZ21hnrGWYwAAA2FJREFUeAGVVd9LU2EYfs85Ozubc266NPEijxcpQpaVCUGUQhRiBXVnEFIQIhT2H2T/gV2FVypBV1GgWWTBXEQXJmlZiHbh0Qtzq/127tfZOb3vcWc7c5vZA4dt3/m+53ve933edwyUwcLLMafVlu5XVOhiANpxScy+kkBlJJZRxhVF8bT2DEqlzjOlCC0VqQccZxqqqLQ7LVYr8IIFTCaT9j6VTEJGTsNObBti0SiAoj5q7RkY3pd4+c0TEVjObbXZRFddPbAsC/tBTqchHPTjBREJFKXbqJ7ZS1p9qFa0O5zwPwgFAxAJ/Ckgz0tCUkeNS/Rv+SAaCh+UE/xbXsikZKh21aEw1k2pzBEvvx0dttmrREd1DZgtFph6+gxWvi79k3T+w0eYef4CzwhgdzrBaqsULRXyEL1jsilYa2hsyhXo08x7+D43D83H2+D0+XN4yFGk0j31GgJeL3Rd69X2EdAlsLmxFtqJck3IxHWh2hwpgcjWV3/C6rcl2Fzf0H63nGjLqfyCD6EZ13RSLXwstq2yyqnKoX4TcEx/hc1WoEjAdFy42guvMCXb4TB4pqa19V94CV1GoCjowr0Q0J6RULCLBVUVORNftKGh8Qgc6+zIh+/zQTKRKIjK7nAUnTObBWAYpp3iF82CAKVAh6khqKDadySmaFz1hwtSYISJ10SK+3YAkVSSKjW7kP0sJ6TgAnwkWZZFY/F0GAsloKWokHqeBasFxOajRWcoQuJksfUW08lE0QZqEp2UQMUSW/JEs5PTkNwlKYCMcwQjk1hs6tlEPF60gZpEV3r20kUtp22dZ+BU1gmUb8/kdNG5OA4nYNRxVuD5idh2NETmNqaAbEbOuHH3DhLm3dGBxH33B7UIpJVVkNDvObU4lHYnnuJhm7pvhxRVGfH7tnIp+DH3WVN55dbNkpaitb57g5p6Y0po0mEehmkQadNtzT3mTKTSC05XrRjw+jQ7lSIshShGlkokgeM5iAT9UuvlgSZa1+xGqkHJdIf8v6XqWteBSXX1vMBrpDQ29fWSg16bdDUuKGVBI6gulEIsWPlBX3DBu9GHoDA0SoHmCLW83hRkpzTmlJyEhcKiyyOJHfPjk9cxagOYcmpIfQYnH8dBP/pSBMOfKQPqIg6E2XiMn9hLqOMvajCDjatzvBEAAAAASUVORK5CYII=")
+			no-repeat center;
+		background-size: 22px 22px;
+	}
+
+	.room-transfer-btn {
+		min-width: 104px;
+		height: 28px;
+		padding: 0 14px;
+		border: 2px solid #e9b777;
+		border-radius: 16px;
+		background: #ffd493;
+		box-shadow: 0 2px #e9b777;
+		font-family: var(--font-bold, inherit);
+		font-size: 16px;
+		line-height: 24px;
+	}
+
+	.room-visible-btn {
+		flex-shrink: 0;
+		display: block;
+		width: 36px;
+		height: 36px;
+		border: 0;
+		background-color: transparent;
+		background-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAARCAYAAAGwf1ymAAAAGXRFWHRTb2Z0d2FyZQBBZG9iZSBJbWFnZVJlYWR5ccllPAAAAyRpVFh0WE1MOmNvbS5hZG9iZS54bXAAAAAAADw/eHBhY2tldCBiZWdpbj0i77u/IiBpZD0iVzVNME1wQ2VoaUh6cmVTek5UY3prYzlkIj8+IDx4OnhtcG1ldGEgeG1sbnM6eD0iYWRvYmU6bnM6bWV0YS8iIHg6eG1wdGs9IkFkb2JlIFhNUCBDb3JlIDcuMS1jMDAwIDc5LmNjZjg0ZTAsIDIwMjIvMDYvMjItMjI6MTM6MjYgICAgICAgICI+IDxyZGY6UkRGIHhtbG5zOnJkZj0iaHR0cDovL3d3dy53My5vcmcvMTk5OS8wMi8yMi1yZGYtc3ludGF4LW5zIyI+IDxyZGY6RGVzY3JpcHRpb24gcmRmOmFib3V0PSIiIHhtbG5zOnhtcD0iaHR0cDovL25zLmFkb2JlLmNvbS94YXAvMS4wLyIgeG1sbnM6eG1wTU09Imh0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC9tbS8iIHhtbG5zOnN0UmVmPSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvc1R5cGUvUmVzb3VyY2VSZWYjIiB4bXA6Q3JlYXRvclRvb2w9IkFkb2JlIFBob3Rvc2hvcCAyMi41IChXaW5kb3dzKSIgeG1wTU06SW5zdGFuY2VJRD0ieG1wLmlpZDo4M0YyMjY1MTYzNDExMUYxQjFBQUIzNDg2OTcwNTFDMCIgeG1wTU06RG9jdW1lbnRJRD0ieG1wLmRpZDo4M0YyMjY1MjYzNDExMUYxQjFBQUIzNDg2OTcwNTFDMCI+IDx4bXBNTTpEZXJpdmVkRnJvbSBzdFJlZjppbnN0YW5jZUlEPSJ4bXAuaWlkOjgzRjIyNjRGNjM0MTExRjFCMUFBQjM0ODY5NzA1MUMwIiBzdFJlZjpkb2N1bWVudElEPSJ4bXAuZGlkOjgzRjIyNjUwNjM0MTExRjFCMUFBQjM0ODY5NzA1MUMwIi8+IDwvcmRmOkRlc2NyaXB0aW9uPiA8L3JkZjpSREY+IDwveDp4bXBtZXRhPiA8P3hwYWNrZXQgZW5kPSJyIj8+Sn9B9QAAAwxJREFUeNpi/P//PwMc9Me51PfFOSOJQAFAADGiKAMBmDImKD8BRAAEECPYkHjn/f/+/b9QvHhfYV+c031GJjZHFC1A+j2MDxBAmAbDbISp+PfnvwITM7MCA+O/A0WL9jIygMyESSIZ+Z/ZTVdZwNNI7eH/f/8Ufv3+6+ltpNwA1GGJcHOsq31PlJM8jA8QQIzolvbHO/UDhQOAblJgZGQ4wMD4t7FwwYEDMHkWqF1A+/9/KFq0z5CBkW3i/3+/C0DihQv3gv3Zn+Ag8P8f8/s/f5gMmbqiXA2AYgpgxUDw/+/v+ehBCLThw79/DIEsLP/Ow53UHuGgwM7GDPYp2CkM/x/8/88YAOQKMPxnOFC0GGIbQADhDEBcAMXT/QkuDgz//9cDzXAAcj8wMv5fULhwXyGGhv4EDwWgR0HO+cDA8DehaNGBjfUBDgJ8vEz1jIyMoAB4AAxrRbAGmOKfv/4qVq448AAa4QLg6IOC3ljn9UB/OQDFBBlBIfHx01/Bxg0HPiCHDBR8ACmCRKDzfkam/w9Aie4DHx9TATYPAv1yAMnxDn//Mm5kAlvDwFgPTJzg8Ac5DaKa4UDx4r2BoEgD2fr/3/+GkiV7NyC502k+0IMJkNABmywADS0GUAyXLdt9AWtaAoUOPx+zPzC0PoBCC10eIEAl1XdDMBDG70o9G8EKNigTmEDqXUIZoDWAlAFEMYBOUDGBFZhAo96E8/uuVzltCZfcy91935f7/fubuH8XLzvMEf7LOmKTj1YfByi+dyR0wgli9pLrfUV00h0TtyUGkhHqNVM0+ovopOFrA1cX7WQtMG29MFVWOlBjNAgvyb2XaURFzRbnnTf6mZiM15FHteQs/Q7DfKXWmBtm02Ci4lNzHM5IBnpzpSWr+G3uplKpnPN3lHmC8YlUCaxuIBR6INrBHlLRtNv29ALosJl6qrDil0Y1qGRmMvAHnVIE8PwD/MSXGZHmRsC4MXeCFM+iGKzG41G10XCQ1YC7IQww/6qiLKBqJrmfIJLkla0YPw8wIBxtdvuyB0/P9YEbEE5w+wAAAABJRU5ErkJggg==");
+		background-position: center;
+		background-repeat: no-repeat;
+		background-size: 24px 17px;
+
+		&:disabled {
+			cursor: not-allowed;
+			opacity: 0.5;
+		}
+	}
+}
 .module-content {
 	align-self: center;
 	flex-shrink: 0;
@@ -163,6 +276,10 @@ h3 {
 	flex: 1;
 	padding: 0 15px;
 	outline: none;
+
+	&:focus-visible {
+		outline: none;
+	}
 }
 
 .atlas-select {
@@ -333,18 +450,22 @@ h3 {
 	border: 0;
 }
 .synthesis-btns {
-	width: auto;
-	gap: 22px;
+	width: 395px;
+	gap: 50px;
 }
 .synthesis-tip {
 	font-size: 13px !important;
 	white-space: nowrap;
 }
-.synthesis-selected {
-	text-align: center;
-	margin-top: 16px;
-	font-size: 14px;
-	color: $color-muted;
+.synthesis-atlas-pop .atlas-select {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin-bottom: 12px;
+	padding-right: 44px;
+}
+.synthesis-atlas-pop .atlas-item {
+	cursor: pointer;
 }
 .save-preset {
 	display: flex;
