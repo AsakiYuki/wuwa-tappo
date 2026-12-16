@@ -58,8 +58,8 @@ test("Starts with the classic Rover pair, Abby, and eight base emotes", () => {
 	assert.equal(items.filter(i => s.owned[i.id] && i.type === "character").length, 2)
 	assert(items.every(i => i.starter === !!s.owned[i.id]))
 })
-test("All 899 collection items and 3,358 offline images are available", () => {
-	assert.equal(items.length, 899)
+test("All 929 collection items and 3,490 offline images are available", () => {
+	assert.equal(items.length, 929)
 	const names = new Set<string>()
 	for (const it of items) {
 		assert(core.RARITIES.includes(it.rarity))
@@ -67,7 +67,7 @@ test("All 899 collection items and 3,358 offline images are available", () => {
 		if (it.type === "character")
 			assert.deepEqual(Object.keys(it.layers), ["body1", "body2", "body3", "body4", "head1", "head2"])
 	}
-	assert.equal(names.size, 3358)
+	assert.equal(names.size, 3490)
 	for (const file of names) {
 		const b = fs.readFileSync(path.join(PROJECT_ROOT, file))
 		assert.equal(b.readUInt32BE(0), 0x89504e47)
@@ -281,10 +281,10 @@ test("Same-tier synthesis consumes five matching duplicates and keeps one copy",
 	assert.equal(it.type, "character")
 	assert.equal(it.rarity, "common")
 })
-test("Filter index includes seven series, 55 characters, and ten costume items", () => {
+test("Filter index includes seven series, 57 characters, and ten costume items", () => {
 	const c = JSON.parse(fs.readFileSync(path.join(PROJECT_ROOT, "assets", "catalog.json"), "utf8"))
 	assert.equal(Object.keys(c.filters.series).length, 7)
-	assert.equal(Object.keys(c.filters.roles).length, 55)
+	assert.equal(Object.keys(c.filters.roles).length, 57)
 	assert.equal(c.items.filter(x => x.type === "character" && x.code === "1007").length, 10)
 })
 
@@ -378,10 +378,10 @@ test("Counter wraps at its configured limit or keeps counting when unlimited", (
 	assert.equal(restored.settings.counterLimit, null)
 	assert.equal(restored.count, 901)
 })
-test("All 504 interactive emotes use original emote assets; atlas thumbnails use separate indexes", () => {
+test("All 522 interactive emotes use original emote assets; atlas thumbnails use separate indexes", () => {
 	const manifest = JSON.parse(fs.readFileSync(path.join(PROJECT_ROOT, "asset-manifest.json"), "utf8"))
 	const emotes = items.filter(item => item.type === "emote")
-	assert.equal(emotes.length, 504)
+	assert.equal(emotes.length, 522)
 
 	for (const item of emotes) {
 		assert.match(item.image, /^assets\/emotes\//)
