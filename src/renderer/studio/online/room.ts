@@ -28,7 +28,7 @@ async function connectRoom(roomNo: string) {
 	const body = looks && appearanceBody(looks.character, looks.accessory, looks.emotes)
 	if (body) {
 		await call("PUT", "api/frontend/user/me/appearance", body).catch(error => {
-			roomNotice.value = `Your outfit could not be saved to the account: ${error instanceof Error ? error.message : error}`
+			roomNotice.value = `Your outfit could not be saved to the accoadasdasdasasasdasdasdasdsadasdsfdsfdsfdsfdsfdsfasunt: ${error instanceof Error ? error.message : error}`
 		})
 	}
 	// Told to the room as soon as the socket is ready (rc with b and c).
@@ -36,7 +36,7 @@ async function connectRoom(roomNo: string) {
 	// Without the account's numeric id the room still works, but this user's own pet cannot be left out of the others'.
 	const reply = await online.roomConnect(roomNo, user.value?.id ?? 0)
 	if (!reply.ok) roomNotice.value = reply.error || "Could not connect to the room"
-	else roomLink.value = "connecting"
+	else if (roomLink.value === "idle") roomLink.value = "connecting"
 }
 
 /**
@@ -46,7 +46,7 @@ async function connectRoom(roomNo: string) {
 export async function adoptRoom(): Promise<boolean> {
 	const roomNo = user.value?.roomNo
 	if (!roomNo) return false
-	if (room.value?.roomNo !== roomNo) {
+	if (room.value?.roomNo !== roomNo || roomLink.value === "idle") {
 		room.value = { roomNo, isPublic: room.value?.isPublic ?? true, members: [] }
 		await connectRoom(roomNo)
 	}

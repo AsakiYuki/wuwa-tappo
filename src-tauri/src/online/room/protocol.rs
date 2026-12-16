@@ -123,6 +123,22 @@ pub(super) fn ack_result(ack: &Value) -> Result<&Value, i64> {
 	}
 }
 
+/// Port of original `Fy(r)` for `rd` acks: accepts a bare list, `{ d: list }`, `{ l: list }`,
+/// or a standard `{ c: 0|200, d: ... }` envelope.
+pub(super) fn desktop_ack_payload(ack: &Value) -> Option<&Value> {
+	if ack.is_array() {
+		return Some(ack);
+	}
+	let map = ack.as_object()?;
+	if map.get("d").is_some_and(Value::is_array) {
+		return map.get("d");
+	}
+	if map.get("l").is_some_and(Value::is_array) {
+		return Some(ack);
+	}
+	ack_result(ack).ok()
+}
+
 pub(super) fn socket_url(token: &str, room_no: &str, eio: u8) -> Result<url::Url, String> {
 	let host = API_HOST.replacen("https://", "wss://", 1);
 	let mut url = url::Url::parse(&format!("{host}/socket.io/")).map_err(|error| error.to_string())?;
@@ -180,6 +196,12 @@ mod tests {
 		assert!(ack_result(&json!({ "c": 200 })).is_ok());
 		assert_eq!(ack_result(&json!({ "c": 80007 })), Err(80007));
 		assert_eq!(ack_result(&json!({})), Err(-1));
+		// `rd` acks also accept bare lists and `{ l: [...] }` / `{ d: [...] }` without `c`.
+		assert!(desktop_ack_payload(&json!([{ "a": 1, "b": 2 }])).is_some());
+		assert!(desktop_ack_payload(&json!({ "l": [{ "a": 1, "b": 2 }] })).is_some());
+		assert!(desktop_ack_payload(&json!({ "d": [{ "a": 1, "b": 2 }] })).is_some());
+		assert!(desktop_ack_payload(&json!({ "c": 0, "d": { "l": [] } })).is_some());
+		assert!(desktop_ack_payload(&json!({ "c": 500 })).is_none());
 	}
 
 	#[test]

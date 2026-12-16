@@ -41,7 +41,7 @@ onBeforeUnmount(stopPolling)
 </script>
 
 <template>
-	<section id="page-online" class="page module-block online-page" :hidden="!visible">
+	<section id="page-online" class="page module-block room-module online-page" :hidden="!visible">
 		<div class="panel-content online-content">
 			<div class="section-title">
 				<h3>Online Account</h3>

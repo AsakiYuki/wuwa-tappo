@@ -1,6 +1,8 @@
 //! WebSocket / Engine.IO session loop and reconnect driver for the room connection.
 
-use super::protocol::{ack_result, encode_event, encode_request, id_of, is_nudge, parse_packet, socket_url, Packet};
+use super::protocol::{
+	ack_result, desktop_ack_payload, encode_event, encode_request, id_of, is_nudge, parse_packet, socket_url, Packet,
+};
 use super::roster::Roster;
 use super::{emit_roster, emit_status, is_current, looks_event};
 use crate::online::{total_taps, BROWSER_ORIGIN, BROWSER_USER_AGENT};
@@ -310,9 +312,17 @@ impl<'a, 'b> Session<'a, 'b> {
 			Packet::Disconnected => Some(self.dropped("The server ended the room connection")),
 			Packet::Ack { id, data } => self.handle_ack(id, data),
 			Packet::Event { name, data } => {
-				let outcome = handle_event(self.connection, &name, &data)?;
-				goodbye(&mut self.socket);
-				Some(outcome)
+				match handle_event(self.connection, &name, &data) {
+					EventAction::None => None,
+					EventAction::RequestDesktop => {
+						let room_no = self.connection.room_no;
+						self.send_request(Pending::Desktop, "rd", json!({ "r": room_no })).err()
+					}
+					EventAction::End(outcome) => {
+						goodbye(&mut self.socket);
+						Some(outcome)
+					}
+				}
 			}
 			Packet::Other => None,
 		}
@@ -341,7 +351,10 @@ impl<'a, 'b> Session<'a, 'b> {
 				None
 			}
 			Pending::Desktop => {
-				if let Ok(desktop) = ack_result(&data) {
+				if std::env::var_os("WUWA_TAPPO_DEBUG").is_some() {
+					eprintln!("room: rd ack raw = {data}");
+				}
+				if let Some(desktop) = desktop_ack_payload(&data) {
 					self.connection.roster.desktop(desktop);
 					emit_roster(self.connection.app, self.connection.shared, &self.connection.roster, self.connection.self_id);
 				}
@@ -387,39 +400,57 @@ impl<'a, 'b> Session<'a, 'b> {
 	}
 }
 
-/// One server event. `Some` when it ends the room for this user.
-fn handle_event(connection: &mut Connection, name: &str, data: &Value) -> Option<Outcome> {
+enum EventAction {
+	None,
+	RequestDesktop,
+	End(Outcome),
+}
+
+/// One server event.
+fn handle_event(connection: &mut Connection, name: &str, data: &Value) -> EventAction {
 	let self_id = connection.self_id;
+	let mut request_desktop = false;
 	match name {
 		"rj" => connection.roster.appearance(data),
 		"rd" => connection.roster.desktop(data),
 		"rc" => {
-			// `{ a: "id|id" }` is somebody tapping, `{ o, a }` only a nudge; anything else carries looks.
-			let object = data.as_object()?;
+			// `{ a: "id|id" }` is somebody tapping; `{ o, a }` is a nudge meaning member `a` is
+			// online and desktop state should be refreshed (`rd`); anything else carries looks.
+			let Some(object) = data.as_object() else { return EventAction::None };
 			if let Some(ids) = object.get("a").and_then(Value::as_str) {
 				// Everyone but this user: their own tap already moved their own pet.
 				let own = self_id.to_string();
 				let others: Vec<&str> = ids.split('|').filter(|id| id.trim() != own).collect();
 				connection.roster.tapped(&others.join("|"));
-			} else if !is_nudge(object) {
+			} else if is_nudge(object) {
+				connection.roster.appearance(data);
+				request_desktop = true;
+			} else {
 				connection.roster.appearance(data);
 			}
 		}
 		"rl" => {
 			let id = id_of(&data["a"]);
 			if id == 0 {
-				return None;
+				return EventAction::None;
 			}
 			if id == self_id {
-				return Some(Outcome::Ended { reason: "left", message: "You are no longer in the room".into() });
+				return EventAction::End(Outcome::Ended {
+					reason: "left",
+					message: "You are no longer in the room".into(),
+				});
 			}
 			connection.roster.leave(id);
 		}
 		"ro" => connection.roster.offline(id_of(&data["a"])),
 		"rk" => {
-			let ids: Vec<i64> = data["u"].as_array()?.iter().map(id_of).filter(|id| *id > 0).collect();
+			let Some(list) = data["u"].as_array() else { return EventAction::None };
+			let ids: Vec<i64> = list.iter().map(id_of).filter(|id| *id > 0).collect();
 			if ids.contains(&self_id) {
-				return Some(Outcome::Ended { reason: "kicked", message: "You were removed from the room".into() });
+				return EventAction::End(Outcome::Ended {
+					reason: "kicked",
+					message: "You were removed from the room".into(),
+				});
 			}
 			for id in ids {
 				connection.roster.leave(id);
@@ -431,7 +462,12 @@ fn handle_event(connection: &mut Connection, name: &str, data: &Value) -> Option
 				connection.roster.set_owner(owner);
 			}
 		}
-		"rs" => return Some(Outcome::Ended { reason: "dismissed", message: "The room was dismissed".into() }),
+		"rs" => {
+			return EventAction::End(Outcome::Ended {
+				reason: "dismissed",
+				message: "The room was dismissed".into(),
+			});
+		}
 		"ru" => {
 			let member = id_of(&data["u"]);
 			let emote = match &data["e"] {
@@ -442,19 +478,19 @@ fn handle_event(connection: &mut Connection, name: &str, data: &Value) -> Option
 			if let (true, Some(emote)) = (member > 0 && member != self_id, emote) {
 				let _ = connection.app.emit("room-emote", json!({ "memberId": member, "emote": emote }));
 			}
-			return None;
+			return EventAction::None;
 		}
 		"fd" => {
 			let code = data["c"].as_i64().unwrap_or(0);
-			return Some(Outcome::Ended {
+			return EventAction::End(Outcome::Ended {
 				reason: "forced",
 				message: format!("The server closed your room connection (code {code})"),
 			});
 		}
-		_ => return None,
+		_ => return EventAction::None,
 	}
 	emit_roster(connection.app, connection.shared, &connection.roster, self_id);
-	None
+	if request_desktop { EventAction::RequestDesktop } else { EventAction::None }
 }
 
 /* ----------------------------- reconnect driver ----------------------------- */
