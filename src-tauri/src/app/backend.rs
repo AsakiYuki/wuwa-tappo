@@ -7,7 +7,7 @@ use rquickjs::function::IntoArgs;
 use rquickjs::{CatchResultExt, Context, FromJs, Function, Object, Runtime};
 use serde_json::Value;
 
-const SCRIPT: &str = include_str!("../frontend/backend.js");
+const SCRIPT: &str = include_str!("../../frontend/backend.js");
 
 pub struct Backend {
 	// Declared before the runtime, so the context is dropped first.

@@ -14,7 +14,7 @@ const SYSTEM_DIRECTORIES: [&str; 6] = ["/run/wrappers/bin", "/run/current-system
 
 /// The real path of a system executable that only root can change. That path, not the symlink that
 /// led to it, is what gets run, so the link cannot be swapped in between.
-fn system_executable(name: &str) -> Option<PathBuf> {
+pub(crate) fn system_executable(name: &str) -> Option<PathBuf> {
 	SYSTEM_DIRECTORIES
 		.iter()
 		.filter_map(|directory| std::fs::canonicalize(Path::new(directory).join(name)).ok())
@@ -48,7 +48,7 @@ fn input_devices() -> Vec<PathBuf> {
 
 /// This process's user id, from the kernel (/proc/self belongs to it). Not `id -un`, which runs
 /// whatever `id` comes first in $PATH, nor the spoofable $USER.
-fn user_id() -> Option<u32> {
+pub(crate) fn user_id() -> Option<u32> {
 	std::fs::metadata("/proc/self").ok().map(|metadata| metadata.uid())
 }
 

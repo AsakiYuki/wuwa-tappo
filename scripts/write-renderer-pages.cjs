@@ -9,6 +9,9 @@ const securityPolicy = [
 	"script-src 'self'",
 	// Tauri's IPC goes through its own origins.
 	"connect-src ipc: http://ipc.localhost",
+	"object-src 'none'",
+	"base-uri 'none'",
+	"form-action 'none'",
 ].join("; ")
 
 const TITLES = { pet: "Desktop Pet", studio: "Studio & Collection", room: "Room Pets" }

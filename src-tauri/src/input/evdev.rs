@@ -202,7 +202,7 @@ struct Reader {
 	devices: Vec<Device>,
 	next_gamepad: u32,
 	callbacks: Callbacks,
-	status: Arc<crate::InputDevices>,
+	status: Arc<crate::app::InputDevices>,
 	/// Keys this reader reported as held, so a vanished device can release them.
 	held: HashSet<String>,
 }
@@ -220,7 +220,7 @@ impl Reader {
 	fn release_prefix(&mut self, prefix: &str) {
 		let keys: Vec<String> = self.held.iter().filter(|key| key.starts_with(prefix)).cloned().collect();
 		for key in keys {
-			let side = if prefix.is_empty() { crate::keys::keyboard_side(&key) } else { crate::gamepad::side(&key) };
+			let side = if prefix.is_empty() { super::keys::keyboard_side(&key) } else { super::gamepad::side(&key) };
 			self.emit(key, false, side);
 		}
 	}
@@ -325,8 +325,8 @@ impl Reader {
 		}
 		let down = value == 1;
 		if !gamepad.is_empty() {
-			let key = format!("{gamepad}:{}", crate::gamepad::button_name(code as u32));
-			let side = crate::gamepad::side(&key);
+			let key = format!("{gamepad}:{}", super::gamepad::button_name(code as u32));
+			let side = super::gamepad::side(&key);
 			self.emit(key, down, side);
 			return;
 		}
@@ -339,10 +339,10 @@ impl Reader {
 		}
 		if let Some(mouse) = mouse_name(code) {
 			let key = if touchpad && mouse == "MouseLeft" { "Touchpad" } else { mouse };
-			self.emit(key.into(), down, crate::keys::mouse_side(mouse));
+			self.emit(key.into(), down, super::keys::mouse_side(mouse));
 		} else if code < 256 {
 			let key = key_name(code);
-			let side = crate::keys::keyboard_side(&key);
+			let side = super::keys::keyboard_side(&key);
 			self.emit(key, down, side);
 		}
 	}
@@ -363,12 +363,12 @@ impl Reader {
 		}
 		if !previous.is_empty() {
 			let key = format!("{gamepad}:{axis}{previous}");
-			let side = crate::gamepad::side(&key);
+			let side = super::gamepad::side(&key);
 			self.emit(key, false, side);
 		}
 		if !direction.is_empty() {
 			let key = format!("{gamepad}:{axis}{direction}");
-			let side = crate::gamepad::side(&key);
+			let side = super::gamepad::side(&key);
 			self.emit(key, true, side);
 		}
 		self.devices[index].axes.insert(code, direction);
@@ -377,7 +377,7 @@ impl Reader {
 
 /// Starts the reader thread. Devices are rescanned every second, so controllers plugged in later and
 /// permissions granted while running are picked up without a restart.
-pub fn start(status: Arc<crate::InputDevices>, callbacks: Callbacks) {
+pub fn start(status: Arc<crate::app::InputDevices>, callbacks: Callbacks) {
 	let mut reader = Reader { devices: Vec::new(), next_gamepad: 0, callbacks, status, held: HashSet::new() };
 	std::thread::spawn(move || {
 		let mut last_scan: Option<Instant> = None;

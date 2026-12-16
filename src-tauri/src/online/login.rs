@@ -13,9 +13,10 @@
 //! until the login finishes or fails; the page never sees it.
 
 use super::{
-	fail, payload, read_envelope, request_id, send, take_token, total_taps, valid_client_id, Reply, Route, TokenEffect,
+	fail, payload, read_envelope, send, take_token, total_taps, valid_client_id, Reply, Route, TokenEffect,
 };
-use crate::{setting_bool, settings, studio, Shared, STUDIO_LABEL};
+use crate::app::{setting_bool, settings, Shared, STUDIO_LABEL};
+use crate::window::studio;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::sync::Mutex;
@@ -251,6 +252,30 @@ fn present_roles(app: &AppHandle, shared: &Shared, callback: Callback, switch: b
 	}
 }
 
+/// Cryptographically random 256-bit CSRF state token from the OS CSPRNG.
+fn random_state() -> Result<String, String> {
+	let mut bytes = [0u8; 32];
+	getrandom::fill(&mut bytes).map_err(|error| format!("Could not generate login state: {error}"))?;
+	let mut hex = String::with_capacity(bytes.len() * 2);
+	for byte in bytes {
+		use std::fmt::Write;
+		let _ = write!(hex, "{byte:02x}");
+	}
+	Ok(hex)
+}
+
+/// Constant-time byte comparison for CSRF state tokens.
+fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
+	if left.len() != right.len() {
+		return false;
+	}
+	let mut diff = 0u8;
+	for (&a, &b) in left.iter().zip(right.iter()) {
+		diff |= a ^ b;
+	}
+	diff == 0
+}
+
 /// Starts a login: the URL to open in the browser, or `None` when a role choice is still waiting (it is
 /// shown again, as `tryResumeOverseasRoleSelect` does). Refused while online mode is off.
 pub(super) fn start(app: &AppHandle, shared: &Shared, lang: &str) -> Result<Option<String>, String> {
@@ -264,7 +289,7 @@ pub(super) fn start(app: &AppHandle, shared: &Shared, lang: &str) -> Result<Opti
 			return Ok(None);
 		}
 	}
-	let state = request_id();
+	let state = random_state()?;
 	let url = login_url(&state, lang)?;
 	let mut flow = shared.online.flow.lock().unwrap();
 	flow.clear();
@@ -299,7 +324,9 @@ pub(crate) fn handle_url(app: &AppHandle, shared: &Shared, raw: &str) {
 		let mut flow = shared.online.flow.lock().unwrap();
 		// Only the matching callback consumes the pending login, so any page opening a forged link cannot cancel it.
 		match &flow.pending {
-			Some((state, started)) if *state == callback.state && started.elapsed() <= PENDING_TTL => flow.pending = None,
+			Some((state, started)) if constant_time_eq(state.as_bytes(), callback.state.as_bytes()) && started.elapsed() <= PENDING_TTL => {
+				flow.pending = None
+			}
 			_ => {
 				drop(flow);
 				emit(app, &Event::Failed { message: "The login link is invalid or has expired; start the login again".into(), restart: false });
@@ -416,5 +443,17 @@ mod tests {
 		let mut flow = Flow { pending: Some(("s".into(), Instant::now())), ..Default::default() };
 		flow.clear();
 		assert!(flow.pending.is_none() && flow.ready.is_none());
+	}
+
+	#[test]
+	fn login_state_uses_csprng_and_constant_time_comparison() {
+		let first = random_state().unwrap();
+		let second = random_state().unwrap();
+		assert_eq!(first.len(), 64);
+		assert!(first.bytes().all(|byte| byte.is_ascii_hexdigit()));
+		assert_ne!(first, second);
+		assert!(constant_time_eq(first.as_bytes(), first.as_bytes()));
+		assert!(!constant_time_eq(first.as_bytes(), second.as_bytes()));
+		assert!(!constant_time_eq(b"short", b"longer"));
 	}
 }

@@ -12,7 +12,7 @@
 //! each chest has left when it knows (login, every few minutes, after an open).
 
 use super::{request, total_taps, CLIENT_ID_PATH};
-use crate::{setting_bool, settings, Shared};
+use crate::app::{setting_bool, settings, Shared};
 use serde_json::{json, Value};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};

@@ -12,7 +12,7 @@
 //!
 //! Everything runs on Tauri's (Tokio) async runtime; nothing here blocks.
 
-use crate::Shared;
+use crate::app::Shared;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Monitor};
@@ -78,16 +78,16 @@ impl Cursor {
 		};
 		if let Some(drag) = DRAG.lock().unwrap().as_mut() {
 			match drag.anchor {
-				None => drag.anchor = crate::wayland::origin().map(|origin| ((x, y), origin)),
+				None => drag.anchor = super::wayland::origin().map(|origin| ((x, y), origin)),
 				Some(((press_x, press_y), (left, top))) => {
 					let target = (left + x - press_x, top + y - press_y);
-					crate::wayland::move_to(&self.app, &drag.monitor, drag.size, target);
+					super::wayland::move_to(&self.app, &drag.monitor, drag.size, target);
 				}
 			}
 		}
 		// The pet's top-left in the same logical coordinates, kept current while it is dragged.
-		let Some((left, top)) = crate::wayland::origin() else { return true };
-		crate::pet::feed_cursor(&self.app, &self.shared, x - left, y - top);
+		let Some((left, top)) = super::wayland::origin() else { return true };
+		crate::window::pet::feed_cursor(&self.app, &self.shared, x - left, y - top);
 		// The reply tells the script the app is still alive.
 		true
 	}
@@ -127,15 +127,43 @@ async fn kwin(connection: &Connection, path: &str, interface: &str, method: &str
 	connection.call_method(Some("org.kde.KWin"), path, Some(interface), method, body).await
 }
 
+/// Writes the KWin script into a verified owner-only (`0700`) directory with mode `0600` using
+/// atomic rename so another local user cannot plant or swap the file.
+fn write_private_script(base: &std::path::Path, content: &str) -> std::io::Result<std::path::PathBuf> {
+	use std::io::Write;
+	use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
+
+	let directory = base.join("wuwa-tappo");
+	std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&directory)?;
+	let meta = std::fs::symlink_metadata(&directory)?;
+	let uid = super::input_access::user_id()
+		.ok_or_else(|| std::io::Error::new(std::io::ErrorKind::PermissionDenied, "unknown user id"))?;
+	if !meta.is_dir() || meta.uid() != uid || (meta.permissions().mode() & 0o022 != 0) {
+		return Err(std::io::Error::new(
+			std::io::ErrorKind::PermissionDenied,
+			"script directory is not private to this user",
+		));
+	}
+
+	let target = directory.join(format!("{SCRIPT_NAME}.js"));
+	let tmp = directory.join(format!("{SCRIPT_NAME}.{}.tmp", std::process::id()));
+	let _ = std::fs::remove_file(&tmp);
+	let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp)?;
+	file.write_all(content.as_bytes())?;
+	file.sync_all()?;
+	std::fs::rename(&tmp, &target)?;
+	Ok(target)
+}
+
 async fn load_script(connection: &Connection) -> zbus::Result<()> {
-	// KWin reads the file itself, so it lives somewhere both can see (not a sandboxed TMPDIR) and
-	// stays there: KWin may only read it when the script starts.
-	let directory = dirs::cache_dir().unwrap_or_else(std::env::temp_dir).join("wuwa-tappo");
-	let file = directory.join(format!("{SCRIPT_NAME}.js"));
-	std::fs::create_dir_all(&directory)
-		.and_then(|()| std::fs::write(&file, script()))
-		.map_err(|error| zbus::Error::Failure(error.to_string()))?;
+	// KWin reads the file itself, so it lives in the user's private runtime or cache directory
+	// (never shared `/tmp`). Unload any stale script first so there is no async gap between
+	// writing the script and handing its path to KWin.
 	unload_script(connection).await?;
+	let base = dirs::runtime_dir()
+		.or_else(dirs::cache_dir)
+		.ok_or_else(|| zbus::Error::Failure("no private runtime or cache directory available".into()))?;
+	let file = write_private_script(&base, &script()).map_err(|error| zbus::Error::Failure(error.to_string()))?;
 	let reply = kwin(connection, "/Scripting", "org.kde.kwin.Scripting", "loadScript", &(file.to_string_lossy().as_ref(), SCRIPT_NAME)).await?;
 	let id: i32 = reply.body().deserialize()?;
 	if id < 0 {
@@ -196,5 +224,27 @@ pub fn stop() {
 	}
 	if let Some(connection) = CONNECTION.get().cloned() {
 		let _ = tauri::async_runtime::block_on(unload_script(&connection));
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use std::os::unix::fs::PermissionsExt;
+
+	#[test]
+	fn private_script_rejects_shared_directory_and_enforces_0600() {
+		let root = std::env::temp_dir().join(format!("wuwa-tappo-kwin-test-{}", std::process::id()));
+		let _ = std::fs::remove_dir_all(&root);
+		std::fs::create_dir_all(&root).unwrap();
+
+		let path = write_private_script(&root, "console.log(1);").unwrap();
+		assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o077, 0);
+		assert_eq!(std::fs::metadata(path.parent().unwrap()).unwrap().permissions().mode() & 0o077, 0);
+
+		std::fs::set_permissions(path.parent().unwrap(), std::fs::Permissions::from_mode(0o777)).unwrap();
+		assert!(write_private_script(&root, "console.log(2);").is_err(), "world-writable dir must be refused");
+
+		std::fs::remove_dir_all(&root).unwrap();
 	}
 }

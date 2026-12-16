@@ -1,9 +1,12 @@
 //! The pages' IPC: `petAPI.init()` and every `petAPI.command(name, argument)`.
 
-use crate::{
-	autostart, broadcast_state, input, pet, refresh_cache, save_now, setting_bool, settings, status, studio, Shared, CATALOG_JSON,
-	PET_LABEL, SAVE_FAILED,
+use crate::app::{
+	broadcast_state, refresh_cache, save_now, setting_bool, settings, status, Shared, CATALOG_JSON, PET_LABEL, SAVE_FAILED,
+	STUDIO_LABEL,
 };
+use crate::input;
+use crate::platform::{autostart, exec};
+use crate::window::{pet, studio};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_dialog::DialogExt;
@@ -14,9 +17,16 @@ const PET_COMMANDS: [&str; 6] = ["tap", "emote", "open", "chest", "chest-clock",
 const MAX_IMPORT_BYTES: u64 = 8 * 1024 * 1024;
 
 #[tauri::command]
-pub(crate) fn init(app: AppHandle, shared: tauri::State<Shared>) -> Value {
+pub(crate) fn init(app: AppHandle, window: tauri::Window, shared: tauri::State<Shared>) -> Value {
 	// Parsed per call (once per page load) rather than kept: the catalog is only needed here.
 	let catalog: Value = serde_json::from_str(CATALOG_JSON).expect("catalog.json is valid JSON");
+	// The room overlay draws other players' data and only needs the static catalog items.
+	if window.label() == crate::online::ROOM_LABEL {
+		return json!({ "items": catalog["items"] });
+	}
+	if window.label() != STUDIO_LABEL && window.label() != PET_LABEL {
+		return Value::Null;
+	}
 	let monitors: Vec<Value> = app
 		.available_monitors()
 		.unwrap_or_default()
@@ -47,8 +57,14 @@ pub(crate) async fn command(
 	argument: Value,
 ) -> Result<Value, ()> {
 	let shared = shared.inner().clone();
-	// The room overlay draws other players' data and only needs `init` and its snapshot, never a command.
-	if window.label() == crate::online::ROOM_LABEL || (window.label() == PET_LABEL && !PET_COMMANDS.contains(&name.as_str())) {
+	// Explicit allowlist by window label: studio gets all commands, pet gets only PET_COMMANDS,
+	// and every other window (including the room overlay) is denied.
+	let allowed = match window.label() {
+		STUDIO_LABEL => true,
+		PET_LABEL => PET_COMMANDS.contains(&name.as_str()),
+		_ => false,
+	};
+	if !allowed {
 		return Ok(json!({ "ok": false, "error": "Command not allowed from this window" }));
 	}
 	if name == "chest-clock" {
@@ -135,8 +151,16 @@ fn action_command(app: &AppHandle, shared: &Shared, name: &str, argument: &Value
 			done
 		}
 		"folder" => {
-			open_folder(shared.store.directory());
+			exec::open_folder(shared.store.directory());
 			done
+		}
+		"open-legal" => {
+			let url = match argument.as_str().unwrap_or("") {
+				"agreement" => "https://sdk.kurogames.com/p/agreement_public.html",
+				"privacy" => "https://sdk.kurogames.com/p/personal_privacy.html",
+				_ => return Some(Err("Unknown legal document".into())),
+			};
+			Some(exec::open_url(url).map(|()| Value::Null))
 		}
 		"quit" => {
 			// The save is flushed on RunEvent::Exit.
@@ -234,15 +258,4 @@ pub(crate) fn toggle_setting(app: &AppHandle, shared: &Shared, key: &str) {
 	let enabled = !setting_bool(&settings(shared), key, key != "passthrough");
 	let reply = shared.backend.lock().unwrap().command("settings", &json!({ key: enabled }));
 	finish_state_command(app, shared, "settings", &reply);
-}
-
-fn open_folder(path: &std::path::Path) {
-	let opener = if cfg!(windows) {
-		"explorer"
-	} else if cfg!(target_os = "macos") {
-		"open"
-	} else {
-		"xdg-open"
-	};
-	let _ = std::process::Command::new(opener).arg(path).spawn();
 }

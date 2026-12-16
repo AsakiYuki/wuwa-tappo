@@ -1,11 +1,12 @@
 //! The pet window: creation, placement, dragging, and the cursor feed behind hover-fade.
 
-#[cfg(target_os = "linux")]
-use crate::{kwin_cursor, wayland};
-use crate::{
-	broadcast_state, layer_pet, overlay, page_scripts, pointer_delta, refresh_cache, save_later, save_now, setting_bool,
-	setting_f64, settings, tray, wayland_session, window, Shared, PET_LABEL,
+use super::{overlay, tray};
+use crate::app::{
+	broadcast_state, is_app_url, layer_pet, page_scripts, pointer_delta, refresh_cache, save_later, save_now, setting_bool,
+	setting_f64, settings, wayland_session, window, Shared, PET_LABEL,
 };
+#[cfg(target_os = "linux")]
+use crate::platform::linux::{kwin_cursor, wayland};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -102,6 +103,8 @@ pub(crate) fn create(app: &AppHandle, shared: &Shared) -> tauri::Result<WebviewW
 		// override-redirect (`overlay.rs`), if it is to be on top.
 		.visible(!(wayland_session() || cfg!(target_os = "linux") && always_on_top))
 		.initialization_script(page_scripts())
+		.on_navigation(|url| is_app_url(url))
+		.on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
 		.build()?;
 	#[cfg(target_os = "linux")]
 	if wayland_session() {
@@ -265,7 +268,10 @@ fn poll_cursor(app: AppHandle, shared: Shared) {
 
 /// The pointer was released (Wayland): ends a cursor-driven drag and remembers where the pet is.
 #[tauri::command]
-pub(crate) fn end_pet_drag(app: AppHandle, shared: tauri::State<Shared>) {
+pub(crate) fn end_pet_drag(app: AppHandle, sender: Window, shared: tauri::State<Shared>) {
+	if sender.label() != PET_LABEL {
+		return;
+	}
 	#[cfg(target_os = "linux")]
 	if kwin_cursor::end_drag() {
 		if let Some((x, y)) = wayland::origin() {

@@ -1,7 +1,7 @@
 //! collection.json: the current save, else its backup, else a fresh collection; a corrupt save is copied aside and
 //! never overwritten unseen. Writes go to a temp file, keep a .bak of the previous save, then rename.
 
-use crate::backend::Backend;
+use super::backend::Backend;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -73,7 +73,7 @@ mod tests {
 		let directory = std::env::temp_dir().join(format!("wuwa-tappo-{name}-{}", std::process::id()));
 		let _ = std::fs::remove_dir_all(&directory);
 		let store = Store { file: directory.join("collection.json"), writing: Mutex::new(()) };
-		(store, Backend::new(crate::CATALOG_JSON).unwrap())
+		(store, Backend::new(crate::app::CATALOG_JSON).unwrap())
 	}
 
 	#[test]

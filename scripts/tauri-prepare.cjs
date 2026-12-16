@@ -24,7 +24,7 @@ for (const dir of ASSET_DIRS) {
 	fs.cpSync(path.join(projectRoot, "assets", dir), path.join(out, "assets", dir), { recursive: true })
 }
 
-// The game logic, which the Rust side embeds and runs in QuickJS (src-tauri/src/backend.rs).
+// The game logic, which the Rust side embeds and runs in QuickJS (src-tauri/src/app/backend.rs).
 execFileSync(
 	process.execPath,
 	[

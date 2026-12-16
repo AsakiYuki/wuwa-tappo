@@ -1,11 +1,12 @@
 //! The tray, shown by Tauri's tray on Windows and macOS
 //! and by a StatusNotifierItem on Linux (`linux_tray.rs`), with Tauri's as the fallback there.
 
-#[cfg(target_os = "linux")]
-use crate::linux_tray;
+use super::{pet, studio};
+use crate::app::{commands, setting_bool, settings, Shared};
 #[cfg(target_os = "macos")]
-use crate::macos_input;
-use crate::{commands, pet, setting_bool, settings, studio, Shared};
+use crate::input::macos as macos_input;
+#[cfg(target_os = "linux")]
+use crate::platform::linux::{input_access as linux_input_access, tray as linux_tray};
 use std::sync::atomic::Ordering;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -63,10 +64,10 @@ pub fn action(app: &AppHandle, shared: &Shared, action: TrayAction) {
 		TrayAction::Input => commands::toggle_setting(app, shared, "inputEnabled"),
 		TrayAction::PressedKeys => commands::toggle_setting(app, shared, "showPressedKeys"),
 		#[cfg(target_os = "linux")]
-		TrayAction::FixInput => crate::linux_input_access::grant(app.clone()),
+		TrayAction::FixInput => linux_input_access::grant(app.clone()),
 		#[cfg(target_os = "macos")]
 		TrayAction::FixInput => {
-			let _ = std::process::Command::new("open").arg(macos_input::INPUT_MONITORING_SETTINGS).spawn();
+			let _ = std::process::Command::new("/usr/bin/open").arg(macos_input::INPUT_MONITORING_SETTINGS).spawn();
 		}
 		#[cfg(windows)]
 		TrayAction::FixInput => {}

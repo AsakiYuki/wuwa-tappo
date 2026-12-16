@@ -5,7 +5,7 @@
 //! keeps every image the studio decoded (hundreds of MB once the atlas was scrolled through) for as
 //! long as it lives. Reopening loads the page again, which takes a moment.
 
-use crate::{page_scripts, pointer_delta, wayland_session, window, Shared, STUDIO_LABEL};
+use crate::app::{is_app_url, page_scripts, pointer_delta, wayland_session, window, Shared, STUDIO_LABEL};
 use std::time::Duration;
 use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
@@ -103,6 +103,8 @@ pub(crate) fn show(app: &AppHandle, shared: &Shared, page: Option<String>) {
 		// created hidden keeps a stale 1×1 size and position in Tauri on Linux/X11, which breaks
 		// maximize/restore and the zoom buttons.
 		.initialization_script(page_scripts())
+		.on_navigation(|url| is_app_url(url))
+		.on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
 		.on_page_load(move |studio, payload| {
 			if payload.event() != PageLoadEvent::Finished {
 				return;

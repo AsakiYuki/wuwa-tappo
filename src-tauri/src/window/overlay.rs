@@ -8,7 +8,7 @@
 //!   raised again while one is in front.
 //! - macOS: the pet may join other apps' fullscreen spaces, above their windows.
 
-use crate::{layer_pet, setting_bool, settings, wayland_session, window, Shared, PET_LABEL};
+use crate::app::{layer_pet, setting_bool, settings, wayland_session, window, Shared, PET_LABEL};
 #[cfg(not(target_os = "macos"))]
 use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(not(target_os = "macos"))]

@@ -8,7 +8,7 @@
 //! Input Monitoring). Without it `listen` returns `Err(Permission)` after asking macOS to show its
 //! prompt once; the caller retries until the user has granted it.
 
-use crate::keys;
+use super::keys;
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicPtr, Ordering};
 

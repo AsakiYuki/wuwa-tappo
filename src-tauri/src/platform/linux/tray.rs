@@ -5,8 +5,8 @@
 //! ksni's blocking API drives its own Tokio runtime, which must not be entered from another
 //! runtime's thread (Tauri's async commands), so every call into it runs on a plain thread.
 
-use crate::tray::{self, TrayAction};
-use crate::Shared;
+use crate::app::Shared;
+use crate::window::tray::{self, TrayAction};
 use ksni::blocking::{Handle, TrayMethods};
 use ksni::menu::{CheckmarkItem, StandardItem};
 use std::sync::OnceLock;

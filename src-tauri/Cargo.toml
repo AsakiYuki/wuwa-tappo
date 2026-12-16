@@ -5,11 +5,6 @@ description = "Wuwa Tappo - Desktop Companion"
 edition = "2021"
 publish = false
 
-[lib]
-name = "wuwa_tappo_lib"
-# Desktop only: a cdylib (needed for mobile) exceeds MinGW's 65535-export limit.
-crate-type = ["rlib"]
-
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
@@ -25,11 +20,13 @@ tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 # `wuwa-buddy://auth/callback`: how the browser login hands its result back (online/login.rs).
 tauri-plugin-deep-link = "2"
 url = "2"
+# OS CSPRNG for browser-login CSRF state tokens (online/login.rs).
+getrandom = "0.3"
 # Runs the TypeScript game logic (src/backend).
 rquickjs = { version = "0.9", features = ["parallel"] }
-# Online mode's HTTP client (online.rs): blocking, rustls, no async runtime of its own.
+# Online mode's HTTP client (online/http.rs): blocking, rustls, no async runtime of its own.
 ureq = "3"
-# The room socket (online/room.rs): WebSocket client with TLS (rustls, the same provider as ureq).
+# The room socket (online/room/socket.rs): WebSocket client with TLS (rustls, the same provider as ureq).
 tungstenite = { version = "0.26", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]

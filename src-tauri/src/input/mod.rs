@@ -4,10 +4,16 @@
 //! Linux (also on Wayland; it reads controllers too), and the controller watchers (`gamepad.rs`).
 
 #[cfg(target_os = "linux")]
-use crate::evdev;
+pub(crate) mod evdev;
+pub(crate) mod gamepad;
+pub(crate) mod keys;
 #[cfg(target_os = "macos")]
-use crate::macos_input;
-use crate::{broadcast_status, gamepad, save_later, save_now, setting_bool, tray, Shared, PET_LABEL};
+pub(crate) mod macos;
+
+use crate::app::{broadcast_status, save_later, save_now, setting_bool, Shared, PET_LABEL};
+use crate::window::tray;
+#[cfg(target_os = "macos")]
+use macos as macos_input;
 use serde_json::json;
 use std::sync::atomic::Ordering;
 #[cfg(target_os = "macos")]
@@ -162,7 +168,6 @@ fn start_hook(app: AppHandle, shared: Shared) {
 /// Global keyboard and mouse hook. rdev needs X11 on Linux (evdev covers Wayland).
 #[cfg(not(target_os = "macos"))]
 fn start_hook(app: AppHandle, shared: Shared) {
-	use crate::keys;
 	let devices = shared.devices.clone();
 	std::thread::spawn(move || {
 		let hook_shared = shared.clone();
@@ -202,7 +207,7 @@ fn start_evdev(app: &AppHandle, shared: &Shared) {
 		shared.devices.clone(),
 		evdev::Callbacks {
 			input: Box::new(move |key, down, side| handle(&input_app, &input_shared, key, down, side)),
-			touchpad_input: Box::new(move || setting_bool(&crate::settings(&touchpad_shared), "touchpadInput", false)),
+			touchpad_input: Box::new(move || setting_bool(&crate::app::settings(&touchpad_shared), "touchpadInput", false)),
 			devices_changed: Box::new(move || status_changed(&changed_app, &changed_shared)),
 		},
 	);

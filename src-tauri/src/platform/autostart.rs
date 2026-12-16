@@ -40,18 +40,33 @@ pub fn refresh(enabled: bool) {
 
 /// The executable to start at login.
 fn launch_command() -> Result<PathBuf, String> {
-	// An AppImage runs from a temporary mount; the image itself is what must be started.
-	#[cfg(target_os = "linux")]
-	if let Some(image) = std::env::var_os("APPIMAGE").filter(|path| !path.is_empty()) {
-		return Ok(PathBuf::from(image));
-	}
 	let exe = std::env::current_exe().map_err(|error| format!("cannot find the app's executable: {error}"))?;
+	// An AppImage runs from a temporary mount (`APPDIR`); only honor `APPIMAGE` when this process
+	// actually lives inside that mount and `APPIMAGE` resolves to a real, control-char-free file.
+	#[cfg(target_os = "linux")]
+	if let Some(image) = verified_appimage(&exe) {
+		return Ok(image);
+	}
 	// Nix store paths change with every update; the profile's command on PATH does not.
 	#[cfg(target_os = "linux")]
 	if exe.starts_with("/nix/store") && on_path(PROGRAM) {
 		return Ok(PathBuf::from(PROGRAM));
 	}
 	Ok(exe)
+}
+
+#[cfg(target_os = "linux")]
+fn verified_appimage(current_exe: &std::path::Path) -> Option<PathBuf> {
+	let appdir = std::env::var_os("APPDIR").filter(|path| !path.is_empty())?;
+	let appdir = std::fs::canonicalize(appdir).ok()?;
+	let exe = std::fs::canonicalize(current_exe).ok()?;
+	if !exe.starts_with(&appdir) {
+		return None;
+	}
+	let image = std::env::var_os("APPIMAGE").filter(|path| !path.is_empty())?;
+	let image = std::fs::canonicalize(image).ok()?;
+	let text = image.to_str()?;
+	(image.is_file() && !text.chars().any(char::is_control)).then_some(image)
 }
 
 #[cfg(target_os = "linux")]
@@ -66,7 +81,7 @@ fn on_path(program: &str) -> bool {
 fn reg(arguments: &[&str]) -> Result<std::process::Output, String> {
 	use std::os::windows::process::CommandExt;
 	const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-	std::process::Command::new("reg")
+	std::process::Command::new(super::exec::system32_exe("reg.exe"))
 		.args(arguments)
 		.creation_flags(CREATE_NO_WINDOW)
 		.output()
@@ -107,7 +122,7 @@ fn agent_path() -> Result<PathBuf, String> {
 #[cfg(target_os = "macos")]
 fn register(exe: &std::path::Path) -> Result<(), String> {
 	let path = agent_path()?;
-	write_file(&path, &launch_agent(&exe.to_string_lossy()))
+	write_file(&path, &launch_agent(&exe.to_string_lossy())?)
 }
 
 #[cfg(target_os = "macos")]
@@ -117,8 +132,11 @@ fn unregister() -> Result<(), String> {
 
 /// A LaunchAgent that starts the app once at login, without keeping it alive after "Exit".
 #[cfg(any(target_os = "macos", test))]
-fn launch_agent(exe: &str) -> String {
-	format!(
+fn launch_agent(exe: &str) -> Result<String, String> {
+	if exe.is_empty() || exe.chars().any(char::is_control) {
+		return Err("cannot register a startup path containing control characters".into());
+	}
+	Ok(format!(
 		r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -140,7 +158,7 @@ fn launch_agent(exe: &str) -> String {
 "#,
 		label = xml_escape(agent_label()),
 		exe = xml_escape(exe),
-	)
+	))
 }
 
 #[cfg(any(target_os = "macos", test))]
@@ -163,7 +181,7 @@ fn desktop_path() -> Result<PathBuf, String> {
 
 #[cfg(target_os = "linux")]
 fn register(exe: &std::path::Path) -> Result<(), String> {
-	write_file(&desktop_path()?, &desktop_entry(&exe.to_string_lossy()))
+	write_file(&desktop_path()?, &desktop_entry(&exe.to_string_lossy())?)
 }
 
 #[cfg(target_os = "linux")]
@@ -171,13 +189,17 @@ fn unregister() -> Result<(), String> {
 	remove_file(&desktop_path()?)
 }
 
-/// An XDG autostart entry. `Exec` quotes the path, escaping what the desktop-entry spec reserves.
+/// An XDG autostart entry. `Exec` quotes the path, escaping what the desktop-entry spec reserves
+/// and refusing control characters that could break out of the line.
 #[cfg(any(target_os = "linux", test))]
-fn desktop_entry(exe: &str) -> String {
+fn desktop_entry(exe: &str) -> Result<String, String> {
+	if exe.is_empty() || exe.chars().any(char::is_control) {
+		return Err("cannot register a startup path containing control characters".into());
+	}
 	let quoted = exe.replace('\\', "\\\\").replace('"', "\\\"").replace('`', "\\`").replace('$', "\\$").replace('%', "%%");
-	format!(
+	Ok(format!(
 		"[Desktop Entry]\nType=Application\nName=Wuwa Tappo\nComment=Desktop companion\nExec=\"{quoted}\"\nTerminal=false\nX-GNOME-Autostart-enabled=true\n"
-	)
+	))
 }
 
 /* -------------------------------- shared --------------------------------- */
@@ -206,18 +228,21 @@ mod tests {
 
 	#[test]
 	fn desktop_entry_quotes_the_path_and_escapes_reserved_characters() {
-		let entry = desktop_entry("/home/me/Apps/Wuwa Tappo $1 \"x\" 100%.AppImage");
+		let entry = desktop_entry("/home/me/Apps/Wuwa Tappo $1 \"x\" 100%.AppImage").unwrap();
 		assert!(entry.starts_with("[Desktop Entry]\n"));
 		assert!(entry.contains("Exec=\"/home/me/Apps/Wuwa Tappo \\$1 \\\"x\\\" 100%%.AppImage\"\n"));
 		assert!(entry.contains("Type=Application\n"));
+		assert!(desktop_entry("/tmp/evil\nExec=sh").is_err(), "newlines must not inject desktop keys");
+		assert!(desktop_entry("").is_err());
 	}
 
 	#[test]
 	fn launch_agent_escapes_the_path_and_does_not_keep_the_app_alive() {
-		let agent = launch_agent("/Applications/A & B <x>.app/Contents/MacOS/wuwa-tappo");
+		let agent = launch_agent("/Applications/A & B <x>.app/Contents/MacOS/wuwa-tappo").unwrap();
 		assert!(agent.contains("<string>/Applications/A &amp; B &lt;x&gt;.app/Contents/MacOS/wuwa-tappo</string>"));
 		assert!(agent.contains("<key>RunAtLoad</key>\n\t<true/>"));
 		assert!(agent.contains("<key>KeepAlive</key>\n\t<false/>"));
 		assert!(agent.contains(&format!("<string>{}</string>", agent_label())));
+		assert!(launch_agent("/Applications/bad\npath").is_err());
 	}
 }
