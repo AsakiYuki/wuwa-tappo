@@ -1,5 +1,6 @@
-import type { CatalogItem, CollectionState, RawCollection } from "./types.js"
-import { initial, normalize } from "./state.js"
+import type { CatalogItem, CollectionState, Preset, RawCollection } from "./types.js"
+import type { OnlinePreset } from "./online.js"
+import { initial, MAX_PRESETS, normalize, presetName } from "./state.js"
 
 /*
  * Online mode has a collection of its own. The offline one (everything unlocked, local draws) is never
@@ -65,4 +66,45 @@ export function applyBag(state: CollectionState, items: CatalogItem[], entries: 
 	state.emotes = state.emotes.filter(id => ownsOfType(id, "emote"))
 	state.presets = state.presets.filter(preset => ownsOfType(preset.character, "character"))
 	state.favorites = state.favorites.filter(id => owned[id] > 0)
+}
+
+/**
+ * Applies the account's server-saved presets (`GET api/frontend/presets`) to the online profile.
+ * Existing local labels for matching `presetId`s are preserved.
+ */
+export function applyOnlinePresets(state: CollectionState, items: CatalogItem[], entries: OnlinePreset[]) {
+	if (!state.settings.onlineMode) throw new Error("Server presets only apply in online mode")
+	const findOwned = (type: CatalogItem["type"], assetId: number | null | undefined) => {
+		if (!assetId || !Number.isSafeInteger(assetId) || assetId <= 0) return ""
+		const item = items.find(candidate => candidate.type === type && candidate.assetId === assetId)
+		return item && state.owned[item.id] > 0 ? item.id : ""
+	}
+	const existingNames = new Map(state.presets.map(preset => [preset.id, preset.name]))
+	const seen = new Set<string>()
+	const next: Preset[] = []
+	for (const entry of entries) {
+		if (next.length >= MAX_PRESETS) break
+		const character = findOwned("character", entry.characterAssetId)
+		if (!character) continue
+		const id = String(entry.presetId)
+		if (seen.has(id)) continue
+		seen.add(id)
+		const characterItem = items.find(candidate => candidate.id === character)
+		const accessory = findOwned("accessory", entry.accessoryAssetId)
+		const emotes = Array.isArray(entry.emotes)
+			? [
+					...new Set(
+						entry.emotes.map(emote => findOwned("emote", emote.assetId)).filter(emoteId => emoteId !== ""),
+					),
+				].slice(0, 5)
+			: []
+		next.push({
+			id,
+			name: existingNames.get(id) ?? presetName(characterItem?.name),
+			character,
+			accessory,
+			emotes,
+		})
+	}
+	state.presets = next
 }

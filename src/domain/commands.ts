@@ -1,6 +1,7 @@
 import type { CatalogItem, CollectionState, RawCollection, Settings } from "./types.js"
-import { draw, equip, replaceEmote, synthesize } from "./actions.js"
-import { applyBag, type BagEntry } from "./profile.js"
+import { draw, equip, randomizeOutfit, replaceEmote, synthesize } from "./actions.js"
+import type { OnlinePreset } from "./online.js"
+import { applyBag, applyOnlinePresets, type BagEntry } from "./profile.js"
 import { MAX_PRESETS, newPresetId, normalize, presetName, settings } from "./state.js"
 
 /*
@@ -36,13 +37,29 @@ export const STATE_COMMANDS: Record<string, StateCommand> = {
 
 	"preset-save"(state, _items, name: unknown) {
 		if (state.presets.length >= MAX_PRESETS) throw new Error("Maximum 12 presets allowed")
-		state.presets.push({
+		const preset = {
 			id: newPresetId(state.presets.map(preset => preset.id)),
 			name: presetName(name),
 			character: state.character,
 			accessory: state.accessory,
 			emotes: [...state.emotes],
-		})
+		}
+		state.presets.push(preset)
+		return preset
+	},
+
+	"preset-update"(state, _items, argument: unknown) {
+		const id = typeof argument === "string" ? argument : (argument as { id?: unknown } | null)?.id
+		const preset = state.presets.find(candidate => candidate.id === id)
+		if (!preset) throw new Error("Preset does not exist")
+		preset.character = state.character
+		preset.accessory = state.accessory
+		preset.emotes = [...state.emotes]
+		if (argument && typeof argument === "object" && Object.hasOwn(argument, "name")) {
+			const nextName = (argument as { name?: unknown }).name
+			if (typeof nextName === "string" && nextName.trim()) preset.name = presetName(nextName)
+		}
+		return preset
 	},
 
 	"preset-load"(state, _items, id: string) {
@@ -57,10 +74,26 @@ export const STATE_COMMANDS: Record<string, StateCommand> = {
 		state.presets = state.presets.filter(preset => preset.id !== id)
 	},
 
+	"random-outfit"(state, items) {
+		const result = randomizeOutfit(state, items)
+		const asset = (id: string) => items.find(item => item.id === id)?.assetId ?? 0
+		return {
+			...result,
+			characterAssetId: asset(state.character),
+			accessoryAssetId: state.accessory ? asset(state.accessory) : 0,
+			emoteAssetIds: state.emotes.map(asset).filter(id => id > 0),
+		}
+	},
+
 	/** Online mode: the account's bag becomes what the online profile owns (see profile.ts). */
 	"online-bag": (state, items, entries: BagEntry[]) => {
 		if (!Array.isArray(entries) || entries.length > 5000) throw new Error("The bag is not a list")
 		applyBag(state, items, entries)
+	},
+
+	"online-presets": (state, items, entries: OnlinePreset[]) => {
+		if (!Array.isArray(entries) || entries.length > 200) throw new Error("The presets are not a list")
+		applyOnlinePresets(state, items, entries)
 	},
 
 	"unlock-all"(state, items) {

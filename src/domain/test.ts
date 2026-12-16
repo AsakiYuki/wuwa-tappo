@@ -316,6 +316,7 @@ test("Migrating a legacy preview save preserves items and counters and restores 
 
 test("Counter wraps after 999; only owned, equipped emotes are selected, and an empty selection still wraps", () => {
 	const s = core.initial(items)
+	s.settings.randomEmoteProbability = 0
 	s.count = 998
 	assert.equal(
 		core.registerTap(s, items, () => 0),
@@ -715,4 +716,110 @@ test("The bag is read whatever way it is grouped, and an unknown shape never emp
 	assert.deepEqual(parseBag({ list: [{ asset_id: 5, count: 2 }] }), [{ assetId: 5, count: 2 }])
 	assert.deepEqual(parseBag([]), [], "an empty bag is a bag")
 	assert.equal(parseBag({ message: "x".repeat(300) }), null, "a big reply without an item is not a bag")
+})
+
+test("Random emote trigger probability defaults to 5%, clamps to 0–50%, and fires on normal taps", () => {
+	const s = core.initial(items)
+	assert.equal(s.settings.randomEmoteProbability, 5)
+	assert.equal(core.settings({ randomEmoteProbability: -10 }).randomEmoteProbability, 0)
+	assert.equal(core.settings({ randomEmoteProbability: 99 }).randomEmoteProbability, 50)
+	assert.equal(core.settings({ randomEmoteProbability: 12.6 }).randomEmoteProbability, 13)
+	assert.equal(core.settings({ randomEmoteProbability: Number.NaN }).randomEmoteProbability, 5)
+
+	s.count = 10
+	assert.equal(
+		core.registerTap(s, items, () => 0.05),
+		null,
+		"a roll at or above probability/100 does not trigger",
+	)
+	const hit = core.registerTap(s, items, () => 0.04)
+	assert.ok(hit && s.emotes.includes(hit), "a roll below probability/100 triggers an equipped emote")
+
+	s.settings.randomEmoteProbability = 0
+	assert.equal(
+		core.registerTap(s, items, () => 0),
+		null,
+		"0% disables mid-count random emotes",
+	)
+})
+
+test("Random desktop pet outfit switches only enabled owned slots to a different item", () => {
+	const s = core.initial(items)
+	const otherChar = items.find(x => x.type === "character" && x.id !== s.character)!
+	const otherAcc = items.find(x => x.type === "accessory" && x.id !== s.accessory)!
+	s.owned[otherChar.id] = 1
+	s.owned[otherAcc.id] = 1
+
+	assert.equal(core.randomizeOutfit(s, items, () => 0).changed, false, "disabled by default")
+
+	s.settings.randomCharacter = true
+	const firstChar = s.character
+	const firstAcc = s.accessory
+	const charRes = core.randomizeOutfit(s, items, () => 0)
+	assert.equal(charRes.changed, true)
+	assert.notEqual(s.character, firstChar)
+	assert.equal(s.accessory, firstAcc, "accessory stays unchanged when randomAccessory is off")
+
+	s.settings.randomCharacter = false
+	s.settings.randomAccessory = true
+	const accRes = core.randomizeOutfit(s, items, () => 0)
+	assert.equal(accRes.changed, true)
+	assert.notEqual(s.accessory, firstAcc)
+
+	const cmdResult = STATE_COMMANDS["random-outfit"](s, items, null) as {
+		changed: boolean
+		characterAssetId: number
+		accessoryAssetId: number
+		emoteAssetIds: number[]
+	}
+	assert.equal(cmdResult.changed, true)
+	assert.ok(cmdResult.characterAssetId > 0)
+})
+
+test("Presets can be updated in place while keeping their id and optional custom name", () => {
+	const s = core.initial(items)
+	const otherChar = items.find(x => x.type === "character" && x.id !== s.character)!
+	s.owned[otherChar.id] = 1
+	STATE_COMMANDS["preset-save"](s, items, "Main Look")
+	const originalId = s.presets[0].id
+
+	s.character = otherChar.id
+	s.accessory = ""
+	STATE_COMMANDS["preset-update"](s, items, { id: originalId })
+	assert.equal(s.presets.length, 1)
+	assert.equal(s.presets[0].id, originalId)
+	assert.equal(s.presets[0].name, "Main Look")
+	assert.equal(s.presets[0].character, otherChar.id)
+	assert.equal(s.presets[0].accessory, "")
+
+	STATE_COMMANDS["preset-update"](s, items, { id: originalId, name: "Renamed Look" })
+	assert.equal(s.presets[0].name, "Renamed Look")
+	assert.throws(() => STATE_COMMANDS["preset-update"](s, items, { id: "missing" }))
+})
+
+test("Server presets map owned online items and preserve existing local names", () => {
+	const s = core.initial(items)
+	assert.throws(() => STATE_COMMANDS["online-presets"](s, items, []), /online mode/)
+	s.settings.onlineMode = true
+	const charItem = items.find(x => x.id === s.character)!
+	const accItem = items.find(x => x.id === s.accessory)!
+	const emoteItem = items.find(x => x.id === s.emotes[0])!
+	s.presets = [{ id: "42", name: "Keep Me", character: charItem.id, accessory: "", emotes: [] }]
+	STATE_COMMANDS["online-presets"](s, items, [
+		{
+			presetId: 42,
+			characterAssetId: charItem.assetId,
+			accessoryAssetId: accItem.assetId,
+			emotes: [{ assetId: emoteItem.assetId, name: emoteItem.name, x: null, y: null }],
+		},
+	])
+	assert.deepEqual(s.presets, [
+		{
+			id: "42",
+			name: "Keep Me",
+			character: charItem.id,
+			accessory: accItem.id,
+			emotes: [emoteItem.id],
+		},
+	])
 })
