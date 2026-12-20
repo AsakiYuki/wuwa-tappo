@@ -10,7 +10,7 @@ A floating pet that taps along with every key you press, a keyboard that lights 
 chests to open, outfits to collect.
 
 [![Release](https://img.shields.io/github/v/release/AsakiYuki/wuwa-tappo?style=for-the-badge&color=ffd26f&logo=github)](https://github.com/AsakiYuki/wuwa-tappo/releases/latest)
-[![License: MIT](https://img.shields.io/badge/license-MIT-a78bfa?style=for-the-badge)](LICENSE)
+[![License: GPL-2.0](https://img.shields.io/badge/license-GPL--2.0-a78bfa?style=for-the-badge)](LICENSE)
 
 ![Windows](https://img.shields.io/badge/Windows-0078D6?style=flat-square&logo=windows&logoColor=white)
 ![macOS](https://img.shields.io/badge/macOS-000000?style=flat-square&logo=apple&logoColor=white)
@@ -242,4 +242,9 @@ collection is saved in `collection.json`. More in [src-tauri/README.md](src-taur
 
 ## 📜 License
 
-[MIT](LICENSE) 💛
+Wuwa Tappo is licensed under the [GNU General Public License v2.0 only](LICENSE) (`GPL-2.0-only`),
+the same license as the Linux kernel. Copyright (C) 2026 Nguyễn Văn Trọng (Asaki Yuki).
+
+This project is a fork. The code it was forked from is Copyright (c) 2026 Qiao, Yanning and is under the
+MIT License, kept unchanged in [LICENSE-MIT](LICENSE-MIT); that notice still applies to the original code.
+The fork and all changes made in it are distributed under GPL-2.0-only. See [NOTICE](NOTICE). 💛
