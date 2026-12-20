@@ -245,6 +245,8 @@ collection is saved in `collection.json`. More in [src-tauri/README.md](src-taur
 Wuwa Tappo is licensed under the [GNU General Public License v2.0 only](LICENSE) (`GPL-2.0-only`),
 the same license as the Linux kernel. Copyright (C) 2026 Nguyễn Văn Trọng (Asaki Yuki).
 
-This project is a fork. The code it was forked from is Copyright (c) 2026 Qiao, Yanning and is under the
-MIT License, kept unchanged in [LICENSE-MIT](LICENSE-MIT); that notice still applies to the original code.
-The fork and all changes made in it are distributed under GPL-2.0-only. See [NOTICE](NOTICE). 💛
+This project started as a fork of [Wuwa-Tappo-Offline-Edition](https://github.com/JoenardoQ/Wuwa-Tappo-Offline-Edition)
+and has since been refactored into fully readable, structured source code. The code it was forked from is
+Copyright (c) 2026 Qiao, Yanning and is under the MIT License, kept unchanged in [LICENSE-MIT](LICENSE-MIT);
+that notice still applies to any of the original code. The fork and all changes made in it are distributed
+under GPL-2.0-only. See [NOTICE](NOTICE). 💛

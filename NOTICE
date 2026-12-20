@@ -11,8 +11,11 @@ WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
 Public License for more details.
 
-This project is a fork. The code it was forked from is
-Copyright (c) 2026 Qiao, Yanning and was released under the MIT License.
+This project started as a fork of Wuwa-Tappo-Offline-Edition
+(https://github.com/JoenardoQ/Wuwa-Tappo-Offline-Edition) and has since
+been refactored into readable, structured source code. The code it was
+forked from is Copyright (c) 2026 Qiao, Yanning and was released under
+the MIT License.
 That copyright and permission notice is kept, unchanged, in LICENSE-MIT,
 and still applies to the original code. The fork as a whole, including
 all changes made in it, is distributed under GPL-2.0-only.
