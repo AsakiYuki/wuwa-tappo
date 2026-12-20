@@ -1,0 +1,24 @@
+Wuwa Tappo
+Copyright (C) 2026 Nguyễn Văn Trọng (Asaki Yuki)
+
+This program is free software; you can redistribute it and/or modify it
+under the terms of the GNU General Public License, version 2 only, as
+published by the Free Software Foundation (SPDX: GPL-2.0-only). See the
+LICENSE file for the full text.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
+Public License for more details.
+
+This project started as a fork of Wuwa-Tappo-Offline-Edition
+(https://github.com/JoenardoQ/Wuwa-Tappo-Offline-Edition) and has since
+been refactored into readable, structured source code. The code it was
+forked from is Copyright (c) 2026 Qiao, Yanning and was released under
+the MIT License.
+That copyright and permission notice is kept, unchanged, in LICENSE-MIT,
+and still applies to the original code. The fork as a whole, including
+all changes made in it, is distributed under GPL-2.0-only.
+
+Characters, accessories and emotes are Kuro Games' assets and are not
+covered by either license.

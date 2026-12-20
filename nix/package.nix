@@ -138,7 +138,7 @@ rustPlatform.buildRustPackage {
   meta = {
     description = packageJson.description;
     homepage = "https://github.com/AsakiYuki/wuwa-tappo";
-    license = lib.licenses.mit;
+    license = with lib.licenses; [ gpl2Only mit ];
     mainProgram = "wuwa-tappo";
     platforms = [
       "x86_64-linux"
