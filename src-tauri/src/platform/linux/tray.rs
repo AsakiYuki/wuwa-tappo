@@ -5,6 +5,7 @@
 //! ksni's blocking API drives its own Tokio runtime, which must not be entered from another
 //! runtime's thread (Tauri's async commands), so every call into it runs on a plain thread.
 
+use super::wayland;
 use crate::app::Shared;
 use crate::window::tray::{self, TrayAction};
 use ksni::blocking::{Handle, TrayMethods};
@@ -74,11 +75,13 @@ fn icon(app: &AppHandle) -> Vec<ksni::Icon> {
 	vec![ksni::Icon { width: image.width() as i32, height: image.height() as i32, data }]
 }
 
-/// Starts the tray; false when no StatusNotifierItem host answers (e.g. GNOME without the
-/// AppIndicator extension), so the caller can fall back to Tauri's tray.
+/// Starts the tray; false when no StatusNotifierItem host answers on X11, so the caller can fall back to Tauri's tray.
 pub fn start(app: &AppHandle, shared: &Shared) -> bool {
 	let tray = PetTray { app: app.clone(), shared: shared.clone(), icon: icon(app) };
-	let spawned = std::thread::spawn(move || tray.spawn()).join();
+	// At login the app can be up before the desktop's tray: wait for it instead of giving up. On X11 a missing
+	// host is still an error, since the fallback can use the older tray protocol there.
+	let wait = wayland::session();
+	let spawned = std::thread::spawn(move || tray.assume_sni_available(wait).spawn()).join();
 	match spawned {
 		Ok(Ok(handle)) => HANDLE.set(handle).is_ok(),
 		Ok(Err(error)) => {

@@ -28,13 +28,11 @@ pub fn set(enabled: bool) -> Result<(), String> {
 	}
 }
 
-/// Re-registers on launch while enabled, so the entry follows the app when it moves or is updated
-/// (an AppImage renamed, a new /nix/store path, …).
+/// Brings the entry in line with the setting on launch: it follows the app when it moves or is updated
+/// (an AppImage renamed, …), and one left behind while the setting is off is removed.
 pub fn refresh(enabled: bool) {
-	if enabled {
-		if let Err(error) = set(true) {
-			eprintln!("autostart: {error}");
-		}
+	if let Err(error) = set(enabled) {
+		eprintln!("autostart: {error}");
 	}
 }
 
@@ -47,10 +45,20 @@ fn launch_command() -> Result<PathBuf, String> {
 	if let Some(image) = verified_appimage(&exe) {
 		return Ok(image);
 	}
-	// Nix store paths change with every update; the profile's command on PATH does not.
 	#[cfg(target_os = "linux")]
-	if exe.starts_with("/nix/store") && on_path(PROGRAM) {
-		return Ok(PathBuf::from(PROGRAM));
+	{
+		let in_store = exe.starts_with("/nix/store");
+		let nixos = std::path::Path::new("/etc/NIXOS").exists();
+		// Nix store paths change with every update; the profile's path does not.
+		if in_store || nixos {
+			if let Some(program) = std::env::var_os("PATH").and_then(|paths| installed(&paths)) {
+				return Ok(program);
+			}
+		}
+		// Such a build finds its libraries only inside shell.nix: started at login, it crashes or shows nothing.
+		if nixos && !in_store {
+			return Err("a build run from source cannot start at login on NixOS; install the package first".into());
+		}
 	}
 	Ok(exe)
 }
@@ -69,10 +77,14 @@ fn verified_appimage(current_exe: &std::path::Path) -> Option<PathBuf> {
 	(image.is_file() && !text.chars().any(char::is_control)).then_some(image)
 }
 
+/// The installed app's path in a profile on `paths`. Absolute, because systemd starts login entries with a
+/// PATH that has no profiles and skips an entry whose bare command it cannot find.
 #[cfg(target_os = "linux")]
-fn on_path(program: &str) -> bool {
-	std::env::var_os("PATH")
-		.is_some_and(|paths| std::env::split_paths(&paths).any(|directory| directory.join(program).is_file()))
+fn installed(paths: &std::ffi::OsStr) -> Option<PathBuf> {
+	std::env::split_paths(paths)
+		.filter(|directory| directory.is_absolute() && !directory.starts_with("/nix/store"))
+		.map(|directory| directory.join(PROGRAM))
+		.find(|program| program.is_file())
 }
 
 /* -------------------------------- Windows -------------------------------- */
@@ -225,6 +237,19 @@ fn remove_file(path: &std::path::Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[cfg(target_os = "linux")]
+	#[test]
+	fn the_installed_app_is_found_by_its_absolute_profile_path() {
+		let profile = std::env::temp_dir().join(format!("wuwa-tappo-profile-{}", std::process::id()));
+		std::fs::create_dir_all(&profile).unwrap();
+		std::fs::write(profile.join(PROGRAM), "").unwrap();
+		let paths = |list: &[&std::path::Path]| std::env::join_paths(list).unwrap();
+		let (relative, missing) = (std::path::Path::new("bin"), std::path::Path::new("/nonexistent"));
+		assert_eq!(installed(&paths(&[relative, missing, &profile])), Some(profile.join(PROGRAM)));
+		assert_eq!(installed(&paths(&[relative, missing])), None);
+		std::fs::remove_dir_all(&profile).unwrap();
+	}
 
 	#[test]
 	fn desktop_entry_quotes_the_path_and_escapes_reserved_characters() {

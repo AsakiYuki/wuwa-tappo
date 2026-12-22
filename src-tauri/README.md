@@ -21,8 +21,8 @@ controllers (XInput watcher on Windows, evdev on Linux, IOKit watcher on macOS).
 
 Launch at startup (`autostart.rs`) registers the app for the current user only: a value under
 `HKCU\…\CurrentVersion\Run` on Windows, a LaunchAgent in `~/Library/LaunchAgents` on macOS, and an XDG
-autostart entry in `~/.config/autostart` on Linux (an AppImage registers the image itself; a Nix install
-registers `wuwa-tappo` from PATH, so updates keep working). Turning the setting off, or resetting the data,
+autostart entry in `~/.config/autostart` on Linux (an AppImage registers the image itself; on Nix it is
+the installed profile's path, so updates keep working, and a build run from source on NixOS cannot be registered). Turning the setting off, or resetting the data,
 removes the entry.
 
 **Online mode** (`online.rs`) is the only network access, and only while the `onlineMode` setting is on:
