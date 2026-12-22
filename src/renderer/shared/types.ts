@@ -1,6 +1,7 @@
 // The renderer shares the game logic's types and the IPC contract, so both sides stay in sync.
 export type {
 	AppStatus,
+	AssetStatus,
 	CatalogFilters,
 	CatalogItem,
 	ChestClock,

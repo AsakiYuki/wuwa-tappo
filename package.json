@@ -17,7 +17,6 @@
 		"build": "node scripts/build-mac-gamepad.cjs && node scripts/build-win-gamepad.cjs && tauri build",
 		"renderer:typecheck": "node scripts/typecheck-renderer.cjs",
 		"assets:sync": "node scripts/sync-assets.cjs",
-		"assets:thumbnails": "node scripts/shrink-thumbnails.cjs",
 		"format": "prettier --write \"src/**/*.{ts,vue}\" \"scripts/**/*.cjs\" vite.config.mts"
 	},
 	"devDependencies": {

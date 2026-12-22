@@ -1,7 +1,8 @@
-//! Online mode: the app's only network access, a client for the Kuro Games Wuwa Tappo server.
+//! Online mode: a client for the Kuro Games Wuwa Tappo server. The app's only other network access is
+//! the image download the user starts (app/assets.rs).
 //!
 //! Off by default (`onlineMode` setting). While it is off, `http::request` refuses to touch the network,
-//! so the offline app never talks to anyone. The pages never see the login token: it is stored here
+//! so the offline app never talks to that server. The pages never see the login token: it is stored here
 //! (`online.json`, next to the save but not inside it, so exporting a save cannot leak it) and added
 //! to requests by this side.
 //!

@@ -5,6 +5,7 @@ import EmotePickerDialog from "./components/collection/EmotePickerDialog.vue"
 import DrawPage from "./components/draw/DrawPage.vue"
 import ResultsDialog from "./components/draw/ResultsDialog.vue"
 import PresetsPage from "./components/presets/PresetsPage.vue"
+import AssetsDialog from "./components/AssetsDialog.vue"
 import ResizeHandles from "./components/ResizeHandles.vue"
 import OnlinePage from "./online/OnlinePage.vue"
 import KeyboardLabelsPage from "./components/settings/KeyboardLabelsPage.vue"
@@ -58,5 +59,6 @@ onBeforeUnmount(() => window.removeEventListener("resize", onResize))
 	<div id="toast" role="status" :class="{ visible: toastVisible }">{{ toastMessage }}</div>
 	<ResultsDialog />
 	<EmotePickerDialog />
+	<AssetsDialog />
 	<ResizeHandles />
 </template>

@@ -4,7 +4,7 @@
 //! Wuwa Tappo: desktop companion and studio.
 //!
 //! Module tree rooted here:
-//! - `app`:      core state, QuickJS backend, IPC commands, save persistence
+//! - `app`:      core state, QuickJS backend, IPC commands, save persistence, the game's images
 //! - `window`:   pet, studio, always-on-top overlay, and system tray
 //! - `input`:    global keyboard/mouse/gamepad listeners and key mapping
 //! - `online`:   Kuro HTTP client, browser login, desktop chests, multiplayer room
@@ -16,7 +16,7 @@ mod online;
 mod platform;
 mod window;
 
-use app::{commands, save_now, setting_bool, Core, Shared};
+use app::{assets, commands, save_now, setting_bool, Core, Shared};
 use platform::autostart;
 #[cfg(target_os = "linux")]
 use platform::linux::{kwin_cursor, wayland};
@@ -69,11 +69,11 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 	online::start_chests(&handle, &shared);
 	online::room_auto_connect(&handle, &shared);
 
-	// A fresh profile opens the studio.
+	// A fresh profile opens the studio, and so do missing images: it offers the download.
 	let state = shared.backend.lock().unwrap().state();
 	let first_run =
 		state["draws"] == json!(0) && state["presets"].as_array().is_none_or(|presets| presets.is_empty());
-	if first_run || std::env::args().any(|argument| argument == "--studio") {
+	if first_run || !assets::complete() || std::env::args().any(|argument| argument == "--studio") {
 		studio::show(&handle, &shared, None);
 	}
 	pet::start_cursor_feed(&handle, &shared);
@@ -99,6 +99,9 @@ fn main() {
 		}))
 		.plugin(tauri_plugin_deep_link::init())
 		.plugin(tauri_plugin_dialog::init())
+		.register_asynchronous_uri_scheme_protocol(assets::SCHEME, |_, request, responder| {
+			tauri::async_runtime::spawn_blocking(move || responder.respond(assets::serve(request.uri().path())));
+		})
 		.invoke_handler(tauri::generate_handler![
 			commands::init,
 			commands::command,

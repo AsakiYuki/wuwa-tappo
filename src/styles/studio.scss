@@ -909,6 +909,20 @@ dialog {
 	font-size: 14px;
 	margin-top: 28px;
 }
+#assetsDialog {
+	width: 560px;
+
+	p {
+		margin-bottom: 12px;
+		line-height: 1.5;
+	}
+
+	progress {
+		width: 100%;
+		margin-bottom: 8px;
+		accent-color: #c88865;
+	}
+}
 #materialGroups {
 	display: grid;
 	grid-template-columns: 1fr 1fr;

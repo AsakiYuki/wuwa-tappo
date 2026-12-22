@@ -4,7 +4,7 @@ const path = require("node:path")
 const outputDirectory = path.resolve(__dirname, "../renderer-build")
 const securityPolicy = [
 	"default-src 'self'",
-	"img-src 'self' data:",
+	"img-src 'self' data: wuwa-asset: http://wuwa-asset.localhost",
 	"style-src 'self' 'unsafe-inline'",
 	"script-src 'self'",
 	// Tauri's IPC goes through its own origins.

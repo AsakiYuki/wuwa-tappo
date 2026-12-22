@@ -1,5 +1,6 @@
 //! Core application state, QuickJS backend bridge, IPC commands, and save persistence.
 
+pub(crate) mod assets;
 pub(crate) mod backend;
 pub(crate) mod commands;
 pub(crate) mod storage;

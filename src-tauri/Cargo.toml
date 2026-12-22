@@ -20,6 +20,8 @@ tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 # `wuwa-buddy://auth/callback`: how the browser login hands its result back (online/login.rs).
 tauri-plugin-deep-link = "2"
 url = "2"
+# The game's images: shrinking thumbnails, composing poses (app/assets.rs). Same version as Tauri's.
+image = { version = "0.25", default-features = false, features = ["png"] }
 # OS CSPRNG for browser-login CSRF state tokens (online/login.rs).
 getrandom = "0.3"
 # Runs the TypeScript game logic (src/backend).

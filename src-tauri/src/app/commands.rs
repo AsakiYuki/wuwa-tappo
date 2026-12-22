@@ -1,7 +1,7 @@
 //! The pages' IPC: `petAPI.init()` and every `petAPI.command(name, argument)`.
 
 use crate::app::{
-	broadcast_state, refresh_cache, save_now, setting_bool, settings, status, Shared, CATALOG_JSON, PET_LABEL, SAVE_FAILED,
+	assets, broadcast_state, refresh_cache, save_now, setting_bool, settings, status, Shared, CATALOG_JSON, PET_LABEL, SAVE_FAILED,
 	STUDIO_LABEL,
 };
 use crate::input;
@@ -154,6 +154,8 @@ fn action_command(app: &AppHandle, shared: &Shared, name: &str, argument: &Value
 			exec::open_folder(shared.store.directory());
 			done
 		}
+		"assets-status" => Some(Ok(assets::status())),
+		"assets-download" => Some(assets::download(app).map(|()| Value::Null)),
 		"open-legal" => {
 			let url = match argument.as_str().unwrap_or("") {
 				"agreement" => "https://sdk.kurogames.com/p/agreement_public.html",

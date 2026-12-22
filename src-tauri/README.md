@@ -25,7 +25,12 @@ autostart entry in `~/.config/autostart` on Linux (an AppImage registers the ima
 the installed profile's path, so updates keep working, and a build run from source on NixOS cannot be registered). Turning the setting off, or resetting the data,
 removes the entry.
 
-**Online mode** (`online.rs`) is the only network access, and only while the `onlineMode` setting is on:
+**Game images** (`app/assets.rs`) are not shipped. When the user presses Download in the studio, the images in
+`asset-manifest.json` are fetched from Kuro Games' CDN into the local data directory, thumbnails are shrunk and
+`body4.png` (both hands down) is composed from the game's three poses. Pages load them through the
+`wuwa-asset:` protocol, which only reads that folder and only for keys in the manifest.
+
+**Online mode** (`online/`) is the only other network access, and only while the `onlineMode` setting is on:
 `petAPI.online.request(method, endpoint, body)` accepts a fixed list of routes, adds the stored login
 token (`online.json`, mode 0600 on Unix) and returns only the reply's data, never the token. The
 studio's `src/renderer/studio/online/` validates every reply (`src/domain/online.ts`) and rejects what

@@ -4,13 +4,10 @@ const path = require("node:path")
 /*
  * `npm run assets:sync`: fetches the live Kuro Games Wuwa Tappo catalog (`api/common/activity-config`,
  * `api/common/atlas`, `appearance_asset.json`, `dict/en.json`), adds any new characters, accessories
- * or emotes to assets/catalog.json + asset-manifest.json, and re-downloads any existing PNG whose
- * CDN URL changed.
+ * or emotes to assets/catalog.json, and records every image's CDN address in asset-manifest.json.
  *
- * After syncing new or changed character bodies, run:
- *   nix-shell -p 'python3.withPackages(p: [p.pillow p.numpy p.scipy])' pngquant \
- *     --run 'python3 scripts/make-two-hand-bodies.py <changed character ids...>'
- *   nix-shell -p imagemagick pngquant --run 'npm run assets:thumbnails'
+ * It downloads no images: the app does that on the user's computer (src-tauri/src/app/assets.rs), and
+ * fetches an image again when its address here changed.
  */
 
 const PROJECT_ROOT = path.resolve(__dirname, "..")
@@ -89,37 +86,6 @@ async function fetchFirstJson(urls, headers = {}) {
 	throw lastError
 }
 
-async function downloadPng(relativeUrl, destFile, hosts) {
-	const cleanRel = String(relativeUrl).replace(/^\/+/, "")
-	let lastError
-	for (const host of hosts) {
-		const url = `${host.replace(/\/+$/, "")}/${cleanRel}`
-		try {
-			const response = await fetchWithRetry(url, {}, 3)
-			const buffer = Buffer.from(await response.arrayBuffer())
-			if (buffer.length < 24 || buffer.readUInt32BE(0) !== 0x89504e47)
-				throw new Error(`Invalid PNG response from ${url}`)
-			fs.mkdirSync(path.dirname(destFile), { recursive: true })
-			fs.writeFileSync(destFile, buffer)
-			return
-		} catch (error) {
-			lastError = error
-		}
-	}
-	throw lastError
-}
-
-async function runPool(tasks, concurrency = 8) {
-	let cursor = 0
-	const workers = Array.from({ length: Math.min(concurrency, tasks.length) }, async () => {
-		while (cursor < tasks.length) {
-			const index = cursor++
-			await tasks[index]()
-		}
-	})
-	await Promise.all(workers)
-}
-
 function uniqueSlug(base, used) {
 	let candidate = base
 	for (let suffix = 2; used.has(candidate); suffix++) candidate = `${base}-${suffix}`
@@ -172,27 +138,19 @@ async function main() {
 		emote: new Set(catalog.items.filter(i => i.type === "emote").map(i => i.image.split("/")[2])),
 	}
 
-	const downloads = []
 	const addedItems = []
-	const bodyChangedCharacters = new Set()
-	let updatedFiles = 0
+	let changedAddresses = 0
 
-	function queueFile(relAssetPath, remoteRelUrl, isCharacterBody = false, characterId = null) {
+	function recordAddress(relAssetPath, remoteRelUrl) {
 		if (!remoteRelUrl) return
 		const manifestKey = relAssetPath.replace(/^assets\//, "")
 		const manifestUrl = `${MANIFEST_HOST}/${remoteRelUrl.replace(/^\/+/, "")}`
-		const destFile = path.join(PROJECT_ROOT, relAssetPath)
-		const needsDownload = manifest[manifestKey] !== manifestUrl || !fs.existsSync(destFile)
-		if (!needsDownload) return
-		downloads.push(async () => {
-			await downloadPng(remoteRelUrl, destFile, hosts)
-			manifest[manifestKey] = manifestUrl
-			updatedFiles++
-			if (isCharacterBody && characterId) bodyChangedCharacters.add(characterId)
-		})
+		if (manifest[manifestKey] === manifestUrl) return
+		manifest[manifestKey] = manifestUrl
+		changedAddresses++
 	}
 
-	// 1. Sync existing items (re-download updated PNGs & sync offsets/rarity)
+	// 1. Sync existing items (image addresses, offsets, rarity)
 	const apiTypeFor = { character: "character_skin", accessory: "accessory", emote: "emote" }
 	for (const item of catalog.items) {
 		const apiType = apiTypeFor[item.type]
@@ -207,11 +165,11 @@ async function main() {
 		const rarity = atlasInfo?.meta?.rarity?.toLowerCase()
 		if (rarity && RARITY_SET.has(rarity)) item.rarity = rarity
 
-		queueFile(item.image, entry.url)
-		queueFile(item.thumbnail, atlasInfo?.atlasUrl)
+		recordAddress(item.image, entry.url)
+		recordAddress(item.thumbnail, atlasInfo?.atlasUrl)
 		if (item.type === "character" && item.layers) {
 			for (const layer of ["body1", "body2", "body3", "head1", "head2"]) {
-				queueFile(item.layers[layer], entry[layer]?.url, layer.startsWith("body"), item.id)
+				recordAddress(item.layers[layer], entry[layer]?.url)
 			}
 		}
 	}
@@ -273,10 +231,10 @@ async function main() {
 		}
 		newCharacters.push(item)
 		addedItems.push(item)
-		queueFile(item.image, entry.url)
-		queueFile(item.thumbnail, atlasInfo?.atlasUrl)
+		recordAddress(item.image, entry.url)
+		recordAddress(item.thumbnail, atlasInfo?.atlasUrl)
 		for (const layer of ["body1", "body2", "body3", "head1", "head2"]) {
-			queueFile(item.layers[layer], entry[layer]?.url, layer.startsWith("body"), item.id)
+			recordAddress(item.layers[layer], entry[layer]?.url)
 		}
 	}
 
@@ -310,8 +268,8 @@ async function main() {
 		}
 		newAccessories.push(item)
 		addedItems.push(item)
-		queueFile(item.image, entry.url)
-		queueFile(item.thumbnail, atlasInfo?.atlasUrl)
+		recordAddress(item.image, entry.url)
+		recordAddress(item.thumbnail, atlasInfo?.atlasUrl)
 	}
 
 	for (const [idStr, entry] of Object.entries(appearanceAsset.emote || {})) {
@@ -354,8 +312,8 @@ async function main() {
 		}
 		newEmotes.push(item)
 		addedItems.push(item)
-		queueFile(item.image, entry.url)
-		queueFile(item.thumbnail, atlasInfo?.atlasUrl)
+		recordAddress(item.image, entry.url)
+		recordAddress(item.thumbnail, atlasInfo?.atlasUrl)
 	}
 
 	// Keep catalog grouped by type: character, accessory, emote (sorted by assetId for newly added items)
@@ -376,21 +334,15 @@ async function main() {
 		...newEmotes,
 	]
 
-	console.log(
-		`Queued ${downloads.length} PNG downloads (${addedItems.length} new items: ${newCharacters.length} characters, ${newAccessories.length} accessories, ${newEmotes.length} emotes).`,
-	)
-	await runPool(downloads, 8)
-
-	if (addedItems.length > 0 || updatedFiles > 0) {
+	if (addedItems.length > 0 || changedAddresses > 0) {
 		catalog.date = new Date().toISOString().slice(0, 10)
 		fs.writeFileSync(CATALOG_PATH, JSON.stringify(catalog, null, 2) + "\n", "utf8")
 		fs.writeFileSync(MANIFEST_PATH, JSON.stringify(manifest, null, 2) + "\n", "utf8")
 	}
 
-	console.log(`Synced ${updatedFiles} PNG files. Total catalog items: ${catalog.items.length}.`)
-	if (bodyChangedCharacters.size > 0) {
-		console.log("Characters needing body4.png:", [...bodyChangedCharacters].join(" "))
-	}
+	console.log(
+		`${addedItems.length} new items (${newCharacters.length} characters, ${newAccessories.length} accessories, ${newEmotes.length} emotes), ${changedAddresses} image addresses changed. Total catalog items: ${catalog.items.length}.`,
+	)
 }
 
 main().catch(error => {

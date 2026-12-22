@@ -33,7 +33,8 @@ The official Wuwa Tappo ships for Windows and macOS, with no Linux build; Linux 
 the Windows client through Wine or Proton. The client this project was reverse engineered from is the
 Windows build `WuwaTappo-global_1.0.5_x64-setup.exe`. This project is a reimplementation in Rust (Tauri 2) and TypeScript, built **after reverse engineering that
 client with REA**: its behaviour, item catalog and server routes were recovered from the shipped binary
-and frontend. Characters, accessories and emotes are Kuro Games' assets (`npm run assets:sync`).
+and frontend. Characters, accessories and emotes are Kuro Games' assets and are **not included**: you download
+them inside the app (see [Game images](#game-images)).
 
 **For Linux users this means the pet runs natively.** There is no Wine or Proton layer, and no
 compatibility prefix to set up. It is a normal Linux program with the same feature set as the Windows
@@ -52,7 +53,8 @@ build, wired into the desktop the way a Linux app should be:
 - 🐧 **A Linux build**, which the original does not ship.
 - 📦 **A smaller download on Windows.** The 1.3.1 installer is about 96 MiB; the official 1.0.6 installer is
   about 193 MiB (202,111,712 bytes).
-- 🔒 **Offline by default.** Online mode is opt-in and removes all network access when turned off.
+- 🔒 **Offline by default.** Online mode is opt-in. With it off, the only network access is the one-time
+  image download, which starts when you press **Download**.
 
 > [!NOTE]
 > The server routes, host and chest prices were read from the decompiled client and have **not** been
@@ -101,6 +103,18 @@ Grab the package for your system from the **[latest release](https://github.com/
 > [!NOTE]
 > **macOS:** the app is not notarized. The first time, right-click it and choose **Open**, or run
 > `xattr -cr "/Applications/Wuwa Tappo.app"`.
+
+<a id="game-images"></a>
+
+## 🖼️ Game images
+
+Characters, accessories and emotes belong to Kuro Games, so neither this repository nor the packages contain
+them. On first launch the studio offers to download them from Kuro Games' server (about 110 MB). It is needed
+only once; afterwards the app works offline. If you skip it, the pet has no picture until you download them, and
+the studio asks again the next time it opens. An app update that brings new items asks for just those.
+
+They are kept in `~/.local/share/wuwa-tappo/assets` (Linux), `%LOCALAPPDATA%\wuwa-tappo\assets` (Windows) or
+`~/Library/Application Support/wuwa-tappo/assets` (macOS). Delete the folder to remove them.
 
 ## 🔐 Permissions
 
@@ -210,6 +224,7 @@ npm start          # or: bun start
 | `npm start -- --x11` | 🐧 Run through XWayland instead of native Wayland |
 | `npm test` | 🧪 Test the game logic |
 | `npm run build` | 📦 Package the app for this OS |
+| `npm run assets:sync` | 🖼️ Update the item catalog and image addresses from the game's server |
 
 > [!TIP]
 > During development, macOS asks for Input Monitoring for your **terminal**, not for the app.
@@ -234,7 +249,7 @@ src/
 ├── backend/      🔌 Entry point the app runs the game logic through
 └── native/       🎮 Controller watchers (XInput, IOKit)
 src-tauri/        🦀 The Tauri app: windows, input, tray, saving
-assets/           🖼️ Characters, accessories, emotes, catalog
+assets/           🖼️ Item catalog, interface images, icons
 ```
 
 The game logic is TypeScript, bundled into one script that the Rust side runs in QuickJS. Your

@@ -12,7 +12,7 @@
 		"macOSPrivateApi": true,
 		"windows": [],
 		"security": {
-			"csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'"
+			"csp": "default-src 'self'; img-src 'self' data: wuwa-asset: http://wuwa-asset.localhost; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'"
 		}
 	},
 	"plugins": {

@@ -314,6 +314,15 @@ export interface OnlineAPI {
 	status(): Promise<OnlineStatus>
 }
 
+/** The game's images on this computer (src-tauri/src/app/assets.rs). */
+export interface AssetStatus {
+	missing: number
+	running: boolean
+	done: number
+	total: number
+	error: string | null
+}
+
 export interface PetAPI {
 	platform: string
 	init(): Promise<InitPayload>
@@ -322,8 +331,11 @@ export interface PetAPI {
 	onInput(callback: (event: InputMessage) => void): void
 	onEmote(callback: (id: string) => void): void
 	onStatus(callback: (status: AppStatus) => void): void
+	onAssets(callback: (status: AssetStatus) => void): void
 	onPage(callback: (page: string) => void): void
 	onCursor(callback: (cursor: CursorMessage | null) => void): void
+	/** Linux: the pointer left the pet window, which WebKitGTK does not always tell the page. */
+	onPointerLeft(callback: () => void): void
 	onChestClock(callback: (clock: ChestClock) => void): void
 	/** A chest was opened (from any window): the account's bag has a new item. */
 	onChestOpened(callback: (reward: ChestReward) => void): void
@@ -333,5 +345,3 @@ export interface PetAPI {
 	beginDrag(): void
 	online: OnlineAPI
 }
-	/** Linux: the pointer left the pet window, which WebKitGTK does not always tell the page. */
-	onPointerLeft(callback: () => void): void
