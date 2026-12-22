@@ -333,3 +333,5 @@ export interface PetAPI {
 	beginDrag(): void
 	online: OnlineAPI
 }
+	/** Linux: the pointer left the pet window, which WebKitGTK does not always tell the page. */
+	onPointerLeft(callback: () => void): void

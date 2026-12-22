@@ -33,8 +33,13 @@ const activeKeys = shallowRef<ReadonlySet<string>>(new Set())
 const menuOpen = ref(false)
 const menuPinned = ref(false)
 const cursorHovered = ref(false)
-/** Whether the app is sending the cursor position (then it, not `:hover`, drives hover-fade). */
+/** Whether the app is sending the cursor position (then it, not the page's pointer events, drives hover-fade). */
 const cursorFed = ref(false)
+const pointerInside = ref(false)
+// With passthrough the page gets no pointer events, not even the one for leaving.
+const hovered = computed(() =>
+	cursorFed.value ? cursorHovered.value : pointerInside.value && !settings.value?.passthrough,
+)
 const inputStatusTitle = ref("")
 const content = useTemplateRef<HTMLElement>("content")
 useHoverArea(content, area => api.setHoverArea(area))
@@ -46,7 +51,7 @@ const { bubbles, pushEmote, pushKey, remove: removeBubble } = useBubbles(() => s
 const chests = useChests(
 	api,
 	// Like the original: the countdowns always show with "Always Show Chest", else while the pet is hovered.
-	computed(() => (settings.value?.showChest ?? true) || cursorHovered.value || menuOpen.value),
+	computed(() => (settings.value?.showChest ?? true) || hovered.value || menuOpen.value),
 )
 const drag = usePetDrag(state, pressedAt => {
 	const handledByInputHook = settings.value.inputEnabled && lastMouseInputAt >= pressedAt - HOOK_CLICK_WINDOW_MS
@@ -70,10 +75,6 @@ const bodyImage = computed(() => {
 
 const rootClass = computed(() => ({
 	"hover-fade": settings.value.hoverFade,
-	// With passthrough the page gets no pointer events, so `:hover` could stick (no leave event
-	// arrives); the cursor position fed from the app decides instead. The app may also feed it
-	// without passthrough (KDE Wayland), where it is more reliable than `:hover`.
-	"cursor-fed": settings.value.passthrough || cursorFed.value,
 	"hide-keyboard": !settings.value.showKeyboard,
 	"counter-left": settings.value.counterLeft,
 }))
@@ -122,14 +123,22 @@ function handleCursor(cursor: CursorMessage | null) {
 }
 
 let menuTimer: number | undefined
-function openMenu() {
+let lastPointer = ""
+function pointerMoved(event: PointerEvent) {
+	// After a layout change WebKit repeats the last move, even when the pointer has left since.
+	const pointer = `${event.clientX},${event.clientY}`
+	if (pointer === lastPointer) return
+	lastPointer = pointer
+	pointerInside.value = true
 	window.clearTimeout(menuTimer)
 	// The pet cannot be clicked through passthrough, so the menu would only get in the way. macOS
 	// still sends pointerenter to a window that ignores the mouse.
 	if (settings.value?.passthrough) return
 	menuOpen.value = true
 }
-function scheduleMenuClose() {
+function pointerLeft() {
+	pointerInside.value = false
+	window.clearTimeout(menuTimer)
 	menuTimer = window.setTimeout(() => {
 		if (!menuPinned.value) menuOpen.value = false
 	}, MENU_CLOSE_DELAY_MS)
@@ -149,6 +158,7 @@ onMounted(() => {
 	api.onState(next => (state.value = next))
 	api.onInput(handleInput)
 	api.onCursor(handleCursor)
+	api.onPointerLeft(pointerLeft)
 	api.onEmote(id => {
 		const emote = itemMap.value.get(id)
 		if (emote) pushEmote(emote)
@@ -186,9 +196,9 @@ onBeforeUnmount(() => {
 		<div
 			id="petContent"
 			ref="content"
-			:class="{ 'cursor-hovered': cursorHovered }"
-			@pointerenter="openMenu"
-			@pointerleave="scheduleMenuClose"
+			:class="{ 'cursor-hovered': hovered }"
+			@pointermove="pointerMoved"
+			@pointerleave="pointerLeft"
 		>
 			<div id="stage" title="Drag Pet">
 				<img id="head" :src="assetPath(headImage)" draggable="false" />

@@ -19,6 +19,7 @@
 		onStatus: listen("status"),
 		onCursor: listen("cursor"),
 		onChestClock: listen("chest-clock"),
+		onPointerLeft: listen("pointer-left"),
 		onChestOpened: listen("chest-opened"),
 		resizeWindow: (edge, dx, dy) => void invoke("resize_studio_edge", { edge, dx, dy }),
 		beginDrag: () => void invoke("begin_pet_drag"),

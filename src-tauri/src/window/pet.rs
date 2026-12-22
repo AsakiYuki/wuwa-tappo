@@ -107,6 +107,8 @@ pub(crate) fn create(app: &AppHandle, shared: &Shared) -> tauri::Result<WebviewW
 		.on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
 		.build()?;
 	#[cfg(target_os = "linux")]
+	report_pointer_left(app, &window);
+	#[cfg(target_os = "linux")]
 	if wayland_session() {
 		if wayland::init_pet(&window, (width, height)) {
 			place(app, shared, false);
@@ -122,6 +124,23 @@ pub(crate) fn create(app: &AppHandle, shared: &Shared) -> tauri::Result<WebviewW
 	let _ = window.set_size(LogicalSize::new(width, height));
 	window.set_ignore_cursor_events(setting_bool(&settings, "passthrough", false))?;
 	Ok(window)
+}
+
+/// Tells the page when the pointer leaves the window. A Wayland leave event repeats the last position, which
+/// is often still over the pet, so WebKitGTK keeps the page hovered and fires no `pointerleave`.
+#[cfg(target_os = "linux")]
+fn report_pointer_left(app: &AppHandle, pet: &WebviewWindow) {
+	use gtk::prelude::WidgetExt;
+	let app = app.clone();
+	let _ = pet.with_webview(move |webview| {
+		webview.inner().connect_leave_notify_event(move |_, event| {
+			// Grabs (pressing a button) also send leave events, with the pointer still inside.
+			if event.mode() == gtk::gdk::CrossingMode::Normal {
+				let _ = app.emit_to(PET_LABEL, "pointer-left", ());
+			}
+			gtk::glib::Propagation::Proceed
+		});
+	});
 }
 
 /// Sizes the pet for the current settings and moves it to its saved spot or the corner.
