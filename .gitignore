@@ -13,3 +13,9 @@ WuwaTappo-global_1.0.5_x64-setup.exe
 dist
 graphify-out/
 deb-backup/
+# Kuro Games' images: users download them in the app, the repository does not carry them.
+assets/characters/
+assets/accessories/
+assets/emotes/
+# package-lock.json is the only lockfile; `bun install` would create a second one.
+bun.lock

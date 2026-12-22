@@ -1,7 +1,13 @@
 name: Nix package
 
+# Runs when package-lock.json changes, which makes the npmDeps hash in nix/package.nix stale.
 on:
   workflow_dispatch:
+  pull_request:
+    paths: ["package-lock.json", "nix/**", "flake.*", ".github/workflows/nix.yml"]
+  push:
+    branches: [main]
+    paths: ["package-lock.json", "nix/**", "flake.*", ".github/workflows/nix.yml"]
 
 permissions:
   contents: read
