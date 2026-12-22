@@ -71,7 +71,7 @@ rustPlatform.buildRustPackage {
   npmDeps = fetchNpmDeps {
     name = "wuwa-tappo-npm-deps";
     inherit src;
-    hash = "sha256-JycS5ZeuLO1c+EFPMkdVjrg4VTzYKX0hZwS7gDjpLeM=";
+    hash = "sha256-H+ApX2DCAhu8Ljxgl3xgzpt2pPvWWdZdoBnHyoTuwYE=";
   };
   npmRebuildFlags = [ "--ignore-scripts" ];
 
